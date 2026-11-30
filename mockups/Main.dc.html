@@ -9,43 +9,43 @@
 <x-dc>
 <helmet>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&amp;family=Overpass:wght@700;800;900&amp;display=swap" rel="stylesheet">
 <style>
 body{margin:0}
-a{color:#1F6F66}a:hover{color:#174F49}
+a{color:#141414}a:hover{color:#000000}
 .dcbtn{font:inherit;cursor:pointer;border:0;background:none;padding:0;color:inherit;text-align:left}
 </style>
 </helmet>
-<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F6F5F1; color: #1B2430; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden; position: relative">
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FFFFFF; color: #141414; font-family: 'Public Sans', system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden; position: relative">
 
 <!-- HOME -->
 <sc-if value="{{ isHome }}" hint-placeholder-val="{{ true }}">
 <div style="flex: 1; display: flex; flex-direction: column; padding: 56px 24px 0; gap: 28px; min-height: 0">
   <div style="display: flex; flex-direction: column; gap: 6px">
-    <div style="font-size: 14px; color: #5B6472">Monday evening</div>
-    <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 30px; line-height: 1.15">Ready when you are.</h1>
+    <div style="font-size: 14px; color: #55554F">Monday evening</div>
+    <h1 style="margin: 0; font-family: 'Overpass', sans-serif; font-weight: 800; font-size: 30px; line-height: 1.15">Ready when you are.</h1>
   </div>
 
-  <button class="dcbtn" onClick="{{ goReady }}" aria-label="Open G2 readiness" style="background: #FFFFFF; border-radius: 20px; padding: 20px; display: flex; align-items: center; gap: 18px; box-shadow: 0 1px 2px rgba(27,36,48,0.06)">
-    <div style="width: 72px; height: 72px; border-radius: 50%; background: conic-gradient(#1F6F66 0 72%, #E4E2DA 72% 100%); display: flex; align-items: center; justify-content: center; flex: none">
-      <div style="width: 58px; height: 58px; border-radius: 50%; background: #FFFFFF; display: flex; align-items: center; justify-content: center; font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 19px">72%</div>
+  <button class="dcbtn" onClick="{{ goReady }}" aria-label="Open G2 readiness" style="background: #F3F3F0; border-radius: 8px; padding: 20px; display: flex; align-items: center; gap: 18px; box-shadow: none">
+    <div style="width: 72px; height: 72px; border-radius: 50%; background: conic-gradient(#FFC20E 0 72%, #E3E3DE 72% 100%); display: flex; align-items: center; justify-content: center; flex: none">
+      <div style="width: 58px; height: 58px; border-radius: 50%; background: #F3F3F0; display: flex; align-items: center; justify-content: center; font-family: 'Overpass', sans-serif; font-weight: 800; font-size: 19px">72%</div>
     </div>
     <div style="display: flex; flex-direction: column; gap: 4px; flex: 1">
       <div style="font-weight: 600; font-size: 16px">G2 readiness</div>
-      <div style="font-size: 14px; color: #5B6472; line-height: 1.4">Lane changes are holding you back. Two more clean drives should do it.</div>
+      <div style="font-size: 14px; color: #55554F; line-height: 1.4">Lane changes are holding you back. Two more clean drives should do it.</div>
     </div>
   </button>
 
   <div style="display: flex; flex-direction: column; gap: 10px">
-    <div style="font-size: 13px; color: #5B6472; font-weight: 500">Last drive</div>
-    <button class="dcbtn" onClick="{{ goSummary }}" style="background: #FFFFFF; border-radius: 16px; padding: 16px 18px; display: flex; align-items: center; justify-content: space-between; box-shadow: 0 1px 2px rgba(27,36,48,0.06)">
+    <div style="font-size: 13px; color: #55554F; font-weight: 500">Last drive</div>
+    <button class="dcbtn" onClick="{{ goSummary }}" style="background: #F3F3F0; border-radius: 8px; padding: 16px 18px; display: flex; align-items: center; justify-content: space-between; box-shadow: none">
       <div style="display: flex; flex-direction: column; gap: 2px">
         <div style="font-weight: 500; font-size: 15px">Saturday · 24 min</div>
-        <div style="font-size: 13px; color: #5B6472">3 things to work on</div>
+        <div style="font-size: 13px; color: #55554F">3 things to work on</div>
       </div>
       <div style="display: flex; align-items: center; gap: 10px">
-        <div style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 22px">82</div>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5B6472" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+        <div style="font-family: 'Overpass', sans-serif; font-weight: 800; font-size: 22px">82</div>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#55554F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
       </div>
     </button>
   </div>
@@ -53,11 +53,11 @@ a{color:#1F6F66}a:hover{color:#174F49}
   <div style="flex: 1"></div>
 
   <div style="display: flex; flex-direction: column; gap: 12px; padding-bottom: 8px">
-    <button class="dcbtn" onClick="{{ goRec }}" style="background: #1F6F66; color: #FFFFFF; border-radius: 999px; height: 60px; display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 600; font-size: 17px">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 5l12 7-12 7z"></path></svg>
+    <button class="dcbtn" onClick="{{ goRec }}" style="background: #141414; color: #F3F3F0; border-radius: 8px; height: 60px; display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 600; font-size: 17px">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F3F3F0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 5l12 7-12 7z"></path></svg>
       Start a drive
     </button>
-    <div style="font-size: 13px; color: #5B6472; text-align: center; line-height: 1.4">Mount your phone first. The coach stays quiet until you park.</div>
+    <div style="font-size: 13px; color: #55554F; text-align: center; line-height: 1.4">Mount your phone first. The coach stays quiet until you park.</div>
   </div>
 </div>
 </sc-if>
@@ -69,20 +69,20 @@ a{color:#1F6F66}a:hover{color:#174F49}
     <div style="width: 10px; height: 10px; border-radius: 50%; background: #E5484D"></div>
     Recording
   </div>
-  <div style="font-family: 'Space Grotesk', sans-serif; font-weight: 500; font-size: 72px; letter-spacing: -1px">12:48</div>
+  <div style="font-family: 'Overpass', sans-serif; font-weight: 800; font-size: 72px; letter-spacing: -1px">12:48</div>
   <div style="display: flex; flex-direction: column; gap: 12px">
     <div style="display: flex; align-items: center; gap: 12px; font-size: 15px; color: #B8C1CC">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5FC4B6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFC20E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg>
       Road camera is on
     </div>
     <div style="display: flex; align-items: center; gap: 12px; font-size: 15px; color: #B8C1CC">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5FC4B6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFC20E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg>
       Driver camera can see you
     </div>
   </div>
   <div style="flex: 1"></div>
   <div style="font-size: 15px; color: #B8C1CC; line-height: 1.5">Eyes on the road. Nothing will pop up while you drive. Your feedback will be ready when you park.</div>
-  <button class="dcbtn" onClick="{{ goSummary }}" style="background: #E9EDF2; color: #11161D; border-radius: 999px; height: 60px; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 17px">End drive</button>
+  <button class="dcbtn" onClick="{{ goSummary }}" style="background: #E9EDF2; color: #11161D; border-radius: 8px; height: 60px; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 17px">End drive</button>
 </div>
 </sc-if>
 
@@ -91,36 +91,36 @@ a{color:#1F6F66}a:hover{color:#174F49}
 <div style="flex: 1; display: flex; flex-direction: column; overflow-y: auto; min-height: 0">
   <div style="padding: 52px 24px 8px; display: flex; flex-direction: column; gap: 4px">
     <button class="dcbtn" onClick="{{ goHome }}" aria-label="Back to home" style="width: 44px; height: 44px; margin-left: -12px; display: flex; align-items: center; justify-content: center">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1B2430" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#141414" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
     </button>
-    <div style="font-size: 14px; color: #5B6472">Saturday · 24 min · 11.2 km</div>
+    <div style="font-size: 14px; color: #55554F">Saturday · 24 min · 11.2 km</div>
   </div>
   <div style="padding: 8px 24px 24px; display: flex; align-items: flex-end; gap: 14px">
-    <div style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 88px; line-height: 0.9; letter-spacing: -2px">82</div>
-    <div style="font-size: 16px; color: #5B6472; padding-bottom: 6px; line-height: 1.35">Good drive.<br>Up 6 from last time.</div>
+    <div style="font-family: 'Overpass', sans-serif; font-weight: 800; font-size: 88px; line-height: 0.9; letter-spacing: -2px; background: #FFC20E; padding: 8px 14px 2px; border-radius: 8px">82</div>
+    <div style="font-size: 16px; color: #55554F; padding-bottom: 6px; line-height: 1.35">Good drive.<br>Up 6 from last time.</div>
   </div>
 
   <div style="padding: 0 24px; display: flex; flex-direction: column; gap: 12px">
     <h2 style="margin: 0; font-size: 17px; font-weight: 600">Three things to work on</h2>
     <sc-for list="{{ fixes }}" as="f" hint-placeholder-count="3">
-      <div style="background: #FFFFFF; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 1px 2px rgba(27,36,48,0.06)">
+      <div style="background: #F3F3F0; border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 12px; box-shadow: none">
         <div style="display: flex; gap: 14px; align-items: flex-start">
-          <div style="width: 28px; height: 28px; border-radius: 50%; background: #F3E7DC; color: #8A4513; font-weight: 600; font-size: 14px; display: flex; align-items: center; justify-content: center; flex: none">{{ f.n }}</div>
+          <div style="width: 28px; height: 28px; border-radius: 50%; background: #FBE2E0; color: #A3161C; font-weight: 600; font-size: 14px; display: flex; align-items: center; justify-content: center; flex: none">{{ f.n }}</div>
           <div style="display: flex; flex-direction: column; gap: 3px; flex: 1">
             <div style="font-weight: 600; font-size: 15px">{{ f.title }}</div>
-            <div style="font-size: 13px; color: #5B6472; line-height: 1.4">{{ f.detail }}</div>
+            <div style="font-size: 13px; color: #55554F; line-height: 1.4">{{ f.detail }}</div>
           </div>
         </div>
-        <button class="dcbtn" onClick="{{ f.open }}" style="align-self: flex-start; margin-left: 42px; height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid #CFCCC2; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: #1F6F66">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1F6F66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 5l12 7-12 7z"></path></svg>
+        <button class="dcbtn" onClick="{{ f.open }}" style="align-self: flex-start; margin-left: 42px; height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #141414; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: #141414">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#141414" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 5l12 7-12 7z"></path></svg>
           Watch 5 seconds
         </button>
       </div>
     </sc-for>
-    <div style="font-size: 14px; color: #5B6472; line-height: 1.45; padding: 8px 2px 0">Went well: full stops at all 4 red lights, steady speed in the school zone.</div>
+    <div style="font-size: 14px; color: #55554F; line-height: 1.45; padding: 8px 2px 0">Went well: full stops at all 4 red lights, steady speed in the school zone.</div>
   </div>
   <div style="padding: 20px 24px 28px">
-    <button class="dcbtn" onClick="{{ goReady }}" style="width: 100%; height: 52px; border-radius: 999px; background: #1B2430; color: #FFFFFF; font-weight: 600; font-size: 15px; display: flex; align-items: center; justify-content: center">See G2 readiness</button>
+    <button class="dcbtn" onClick="{{ goReady }}" style="width: 100%; height: 52px; border-radius: 8px; background: #141414; color: #F3F3F0; font-weight: 600; font-size: 15px; display: flex; align-items: center; justify-content: center">See G2 readiness</button>
   </div>
 </div>
 </sc-if>
@@ -130,14 +130,14 @@ a{color:#1F6F66}a:hover{color:#174F49}
 <div style="flex: 1; display: flex; flex-direction: column; min-height: 0; overflow-y: auto">
   <div style="padding: 52px 24px 12px; display: flex; align-items: center; justify-content: space-between">
     <button class="dcbtn" onClick="{{ goSummary }}" aria-label="Back to summary" style="width: 44px; height: 44px; margin-left: -12px; display: flex; align-items: center; justify-content: center">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1B2430" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#141414" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
     </button>
-    <div style="font-size: 14px; color: #5B6472">Fix {{ fix.n }} of 3 · at {{ fix.when }}</div>
+    <div style="font-size: 14px; color: #55554F">Fix {{ fix.n }} of 3 · at {{ fix.when }}</div>
     <div style="width: 32px"></div>
   </div>
 
   <div style="padding: 0 16px; display: flex; flex-direction: column; gap: 6px">
-    <div style="position: relative; height: 168px; border-radius: 16px 16px 4px 4px; overflow: hidden; background: #9DB4C8">
+    <div style="position: relative; height: 168px; border-radius: 8px 16px 4px 4px; overflow: hidden; background: #9DB4C8">
       <svg width="358" height="168" viewBox="0 0 358 168" role="img" aria-label="Road camera view">
         <rect x="0" y="0" width="358" height="80" fill="#B9CCDA"></rect>
         <rect x="0" y="80" width="358" height="88" fill="#6E7A86"></rect>
@@ -148,36 +148,36 @@ a{color:#1F6F66}a:hover{color:#174F49}
         <rect x="196" y="96" width="34" height="22" rx="4" fill="#38424C"></rect>
       </svg>
       <sc-if value="{{ fix.isStop }}" hint-placeholder-val="{{ false }}">
-        <div style="position: absolute; right: 52px; top: 42px; width: 30px; height: 30px; background: #C8312B; clip-path: polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%); color: #FFFFFF; font-size: 7px; font-weight: 700; display: flex; align-items: center; justify-content: center">STOP</div>
+        <div style="position: absolute; right: 52px; top: 42px; width: 30px; height: 30px; background: #C8312B; clip-path: polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%); color: #F3F3F0; font-size: 7px; font-weight: 700; display: flex; align-items: center; justify-content: center">STOP</div>
       </sc-if>
-      <div style="position: absolute; left: 10px; top: 10px; background: rgba(17,22,29,0.7); color: #FFFFFF; font-size: 12px; font-weight: 500; padding: 4px 8px; border-radius: 6px">Road</div>
-      <div style="position: absolute; right: 10px; bottom: 10px; background: rgba(17,22,29,0.7); color: #FFFFFF; font-size: 12px; font-weight: 500; padding: 4px 8px; border-radius: 6px">{{ speedLabel }}</div>
+      <div style="position: absolute; left: 10px; top: 10px; background: rgba(17,22,29,0.7); color: #F3F3F0; font-size: 12px; font-weight: 500; padding: 4px 8px; border-radius: 6px">Road</div>
+      <div style="position: absolute; right: 10px; bottom: 10px; background: rgba(17,22,29,0.7); color: #F3F3F0; font-size: 12px; font-weight: 500; padding: 4px 8px; border-radius: 6px">{{ speedLabel }}</div>
     </div>
-    <div style="position: relative; height: 132px; border-radius: 4px 4px 16px 16px; overflow: hidden; background: #2A323C; display: flex; align-items: center; justify-content: center">
+    <div style="position: relative; height: 132px; border-radius: 2px 2px 8px 8px; overflow: hidden; background: #2A323C; display: flex; align-items: center; justify-content: center">
       <svg width="110" height="120" viewBox="0 0 110 120" role="img" aria-label="Driver camera view">
         <path d="M10 120c4-26 22-38 45-38s41 12 45 38z" fill="#56616E"></path>
         <ellipse cx="55" cy="50" rx="26" ry="31" fill="#8C97A3"></ellipse>
       </svg>
-      <div style="position: absolute; left: 10px; top: 10px; background: rgba(17,22,29,0.7); color: #FFFFFF; font-size: 12px; font-weight: 500; padding: 4px 8px; border-radius: 6px">You</div>
-      <div style="position: absolute; right: 10px; bottom: 10px; background: rgba(17,22,29,0.7); color: #FFFFFF; font-size: 12px; font-weight: 500; padding: 4px 8px; border-radius: 6px">{{ headLabel }}</div>
+      <div style="position: absolute; left: 10px; top: 10px; background: rgba(17,22,29,0.7); color: #F3F3F0; font-size: 12px; font-weight: 500; padding: 4px 8px; border-radius: 6px">You</div>
+      <div style="position: absolute; right: 10px; bottom: 10px; background: rgba(17,22,29,0.7); color: #F3F3F0; font-size: 12px; font-weight: 500; padding: 4px 8px; border-radius: 6px">{{ headLabel }}</div>
     </div>
   </div>
 
   <div style="padding: 14px 24px 0; display: flex; flex-direction: column; gap: 10px">
     <div style="display: flex; align-items: center; gap: 12px">
-      <button class="dcbtn" onClick="{{ togglePlay }}" aria-label="{{ playLabel }}" style="width: 44px; height: 44px; border-radius: 50%; background: #1B2430; display: flex; align-items: center; justify-content: center; flex: none">
+      <button class="dcbtn" onClick="{{ togglePlay }}" aria-label="{{ playLabel }}" style="width: 44px; height: 44px; border-radius: 50%; background: #141414; display: flex; align-items: center; justify-content: center; flex: none">
         <sc-if value="{{ playing }}" hint-placeholder-val="{{ false }}">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M8 5v14M16 5v14"></path></svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F3F3F0" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M8 5v14M16 5v14"></path></svg>
         </sc-if>
         <sc-if value="{{ paused }}" hint-placeholder-val="{{ true }}">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 5l12 7-12 7z"></path></svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F3F3F0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 5l12 7-12 7z"></path></svg>
         </sc-if>
       </button>
       <div style="flex: 1; display: flex; flex-direction: column; gap: 6px">
         <sc-for list="{{ fix.rows }}" as="r" hint-placeholder-count="2">
           <div style="display: flex; align-items: center; gap: 8px">
-            <div style="width: 74px; font-size: 11px; color: #5B6472; flex: none">{{ r.label }}</div>
-            <div style="position: relative; flex: 1; height: 10px; border-radius: 5px; background: #E4E2DA">
+            <div style="width: 74px; font-size: 11px; color: #55554F; flex: none">{{ r.label }}</div>
+            <div style="position: relative; flex: 1; height: 10px; border-radius: 5px; background: #E3E3DE">
               <div style="{{ r.style }}"></div>
               <div style="{{ playheadStyle }}"></div>
             </div>
@@ -189,13 +189,13 @@ a{color:#1F6F66}a:hover{color:#174F49}
 
   <div style="padding: 18px 24px 0; display: flex; flex-direction: column; gap: 8px">
     <h2 style="margin: 0; font-size: 18px; font-weight: 600">{{ fix.title }}</h2>
-    <div style="font-size: 14px; line-height: 1.5; color: #3B4450">{{ fix.what }}</div>
-    <div style="margin-top: 4px; background: #E6F0EE; border-radius: 12px; padding: 12px 14px; font-size: 14px; line-height: 1.5; color: #164F49"><span style="font-weight: 600">Next time: </span>{{ fix.how }}</div>
+    <div style="font-size: 14px; line-height: 1.5; color: #2B2B28">{{ fix.what }}</div>
+    <div style="margin-top: 4px; background: #FFE27A; border-radius: 6px; padding: 12px 14px; font-size: 14px; line-height: 1.5; color: #141414"><span style="font-weight: 600">Next time: </span>{{ fix.how }}</div>
   </div>
   <div style="flex: 1"></div>
   <div style="padding: 16px 24px 28px; display: flex; gap: 10px">
-    <button class="dcbtn" onClick="{{ prevFix }}" style="flex: 1; height: 50px; border-radius: 999px; border: 1px solid #CFCCC2; display: flex; align-items: center; justify-content: center; font-weight: 500; font-size: 15px">Previous</button>
-    <button class="dcbtn" onClick="{{ nextFix }}" style="flex: 1; height: 50px; border-radius: 999px; background: #1F6F66; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 15px">{{ nextLabel }}</button>
+    <button class="dcbtn" onClick="{{ prevFix }}" style="flex: 1; height: 50px; border-radius: 8px; border: 1px solid #141414; display: flex; align-items: center; justify-content: center; font-weight: 500; font-size: 15px">Previous</button>
+    <button class="dcbtn" onClick="{{ nextFix }}" style="flex: 1; height: 50px; border-radius: 8px; background: #141414; color: #F3F3F0; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 15px">{{ nextLabel }}</button>
   </div>
 </div>
 </sc-if>
@@ -205,17 +205,17 @@ a{color:#1F6F66}a:hover{color:#174F49}
 <div style="flex: 1; display: flex; flex-direction: column; min-height: 0; overflow-y: auto">
   <div style="padding: 52px 24px 0">
     <button class="dcbtn" onClick="{{ goHome }}" aria-label="Back to home" style="width: 44px; height: 44px; margin-left: -12px; display: flex; align-items: center; justify-content: center">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1B2430" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#141414" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
     </button>
   </div>
   <div style="padding: 4px 24px 20px; display: flex; flex-direction: column; gap: 10px">
-    <div style="font-size: 14px; color: #5B6472">G2 road test readiness</div>
-    <div style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 72px; line-height: 0.95; letter-spacing: -1.5px">72%</div>
-    <div style="height: 8px; border-radius: 4px; background: #E4E2DA; overflow: hidden"><div style="width: 72%; height: 100%; background: #1F6F66"></div></div>
-    <div style="font-size: 14px; color: #5B6472; line-height: 1.45">Based on your last 5 drives, checked against what the examiner marks on the Ontario G2 test.</div>
+    <div style="font-size: 14px; color: #55554F">G2 road test readiness</div>
+    <div style="font-family: 'Overpass', sans-serif; font-weight: 800; font-size: 72px; line-height: 0.95; letter-spacing: -1.5px">72%</div>
+    <div style="height: 8px; border-radius: 4px; background: #E3E3DE; overflow: hidden"><div style="width: 72%; height: 100%; background: #FFC20E"></div></div>
+    <div style="font-size: 14px; color: #55554F; line-height: 1.45">Based on your last 5 drives, checked against what the examiner marks on the Ontario G2 test.</div>
   </div>
   <div style="padding: 0 16px 28px; display: flex; flex-direction: column">
-    <div style="background: #FFFFFF; border-radius: 16px; padding: 4px 0; box-shadow: 0 1px 2px rgba(27,36,48,0.06)">
+    <div style="background: #F3F3F0; border-radius: 8px; padding: 4px 0; box-shadow: none">
       <sc-for list="{{ skills }}" as="s" hint-placeholder-count="9">
         <div style="display: flex; align-items: center; gap: 12px; padding: 12px 16px; min-height: 28px">
           <div style="{{ s.dot }}"></div>
@@ -224,7 +224,7 @@ a{color:#1F6F66}a:hover{color:#174F49}
         </div>
       </sc-for>
     </div>
-    <div style="font-size: 13px; color: #5B6472; line-height: 1.45; padding: 14px 4px 0">Freeway driving is on the G test, not the G2. We will add it once you pass.</div>
+    <div style="font-size: 13px; color: #55554F; line-height: 1.45; padding: 14px 4px 0">Freeway driving is on the G test, not the G2. We will add it once you pass.</div>
   </div>
 </div>
 </sc-if>
@@ -254,17 +254,17 @@ class Component extends DCLogic {
         detail: 'Missed on 2 of 5 lane changes. Both times moving left on King St.',
         what: 'You moved into the left lane without turning your head. Mirrors do not show the blind spot beside your rear door.',
         how: 'Mirror, signal, then a quick look over your left shoulder before you steer.',
-        rows: [ { label: 'Lane change', l: 30, w: 50, c: '#1F6F66' }, { label: 'Head turn', l: 0, w: 0, c: '#B4541A', expect: [14, 22] } ] },
+        rows: [ { label: 'Lane change', l: 30, w: 50, c: '#141414' }, { label: 'Head turn', l: 0, w: 0, c: '#C8102E', expect: [14, 22] } ] },
       { n: 2, kind: 'stop', when: '9:05', title: 'Full stop at stop signs',
         detail: 'Rolled through at 6 km/h on Elm Ave. Examiners mark this every time.',
         what: 'Your speed dropped to 6 km/h at the line but never reached zero before you pulled away.',
         how: 'Stop behind the line until the car settles, count one second, then check both ways.',
-        rows: [ { label: 'Stop sign', l: 20, w: 50, c: '#1F6F66' }, { label: 'Full stop', l: 0, w: 0, c: '#B4541A', expect: [44, 20] } ] },
+        rows: [ { label: 'Stop sign', l: 20, w: 50, c: '#141414' }, { label: 'Full stop', l: 0, w: 0, c: '#C8102E', expect: [44, 20] } ] },
       { n: 3, kind: 'turn', when: '15:40', title: 'Signal a little earlier',
         detail: 'Signal came on just before 2 of 6 right turns.',
         what: 'Your signal came on about one second before you started turning. Other drivers had little warning.',
         how: 'Signal before you start braking, so drivers behind know why you are slowing.',
-        rows: [ { label: 'Turn', l: 46, w: 44, c: '#1F6F66' }, { label: 'Signal', l: 38, w: 52, c: '#B4541A' } ] }
+        rows: [ { label: 'Turn', l: 46, w: 44, c: '#141414' }, { label: 'Signal', l: 38, w: 52, c: '#C8102E' } ] }
     ];
     const fi = Math.max(0, Math.min(2, this.state.fix));
     const f = fixesData[fi];
@@ -285,8 +285,8 @@ class Component extends DCLogic {
       speed = Math.max(6, speed);
     } else { speed = 48; }
     const statusStyles = {
-      ready: { dot: '#1F6F66', bg: '#E6F0EE', fg: '#164F49', text: 'Ready' },
-      work: { dot: '#B4541A', bg: '#F6E9DD', fg: '#7E3A0C', text: 'Practise' },
+      ready: { dot: '#141414', bg: '#FFE27A', fg: '#141414', text: 'Ready' },
+      work: { dot: '#C8102E', bg: '#FBE2E0', fg: '#A3161C', text: 'Practise' },
       none: { dot: '#9AA1AB', bg: '#ECEBE6', fg: '#4A525D', text: 'Not seen yet' }
     };
     const skillList = [
@@ -307,7 +307,7 @@ class Component extends DCLogic {
       fixes: fixesData.map((x, i) => ({ n: x.n, title: x.title, detail: x.detail,
         open: () => this.setState({ screen: 'replay', fix: i, t: 0, playing: true }) })),
       fix: { n: f.n, when: f.when, title: f.title, what: f.what, how: f.how, rows: rows, isStop: f.kind === 'stop' },
-      playheadStyle: 'position:absolute;top:-4px;bottom:-4px;width:2px;background:#1B2430;border-radius:1px;left:' + (t / 5 * 100).toFixed(1) + '%',
+      playheadStyle: 'position:absolute;top:-4px;bottom:-4px;width:2px;background:#141414;border-radius:1px;left:' + (t / 5 * 100).toFixed(1) + '%',
       speedLabel: speed + ' km/h',
       headLabel: f.kind === 'lane' ? 'Head: facing forward' : 'Head: checking left',
       playing: this.state.playing, paused: !this.state.playing,
