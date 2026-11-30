@@ -1,50 +1,71 @@
 # Driving coach
 
-An AI driving coach for Ontario G2 and G road-test prep. It uses the phone's own cameras: the back camera watches the road and the front camera watches the driver.
+An AI driving coach for Ontario G2 and G road-test prep. The phone's back camera watches the road and the front camera watches the driver. After you park, the app shows **one score**, the **top 3 things to fix**, a **5-second side-by-side replay** of each one, and your **G2 readiness**.
+
+| Home | Drive summary | Replay | G2 readiness |
+| --- | --- | --- | --- |
+| ![](docs/screens/app/home.png) | ![](docs/screens/app/summary.png) | ![](docs/screens/app/replay.png) | ![](docs/screens/app/readiness.png) |
 
 ## What's here
 
-| Folder | What it is |
+| Path | What it is |
 | --- | --- |
-| `camera-test/` | Working prototype. Load a road video and a driver video from the same drive. It flags **missed shoulder checks** and **rolling stops**. Runs entirely in the phone's browser; nothing is uploaded. |
-| `mockups/` | Clickable screen designs (home, during a drive, drive summary, 5-second replay, G2 readiness). |
-| `docs/screens/` | Screenshots of both. |
+| `app/` | The app. An installable web app (PWA): open the link on a phone and "Add to Home Screen". No build step. |
+| `app/lib/analysis.js` | Detection rules: head turns, turns, lane changes, stop signs, GPS speed and heading. |
+| `app/lib/coach.js` | Turns detections into the score, top 3 fixes and G2 readiness. |
+| `app/lib/engine.js` | Runs the MediaPipe face and stop-sign models over the videos, on the phone. |
+| `app/lib/recorder.js` | Records both cameras and GPS in the browser. |
+| `app/lib/store.js`, `drives.js`, `cloud.js` | Saving: videos on the phone only; scores and measurements synced to the account (Firebase on Google Cloud). |
+| `app/lab/` | The original "Drive check" camera test, kept for tuning. |
+| `mockups/` | The clickable design mockups. |
+| `firebase.json`, `firestore.rules` | Google Cloud (Firebase) hosting and database settings. |
+| `docs/google-cloud-setup.md` | Step-by-step setup to put the app online. |
 
-## How the camera test works
+## How a drive works
 
-All of it uses off-the-shelf models from Google's MediaPipe, running on the phone.
+1. **Welcome**: mount the phone, agree to recording, tell passengers.
+2. **Sign in** with Google or email (once Google Cloud is connected; before that the app runs on the phone with no account).
+3. **Check your view**: both camera previews, a live "can see your face" check, and GPS.
+4. **Recording**: a calm dark screen with a timer. Nothing pops up. Hold the button for a second to end the drive.
+5. **Checking**: the models watch the video on the phone (about as long as the drive).
+6. **Summary, replay, readiness.**
 
-1. **Head turns (driver video).** The MediaPipe Face Landmarker finds the face and the app works out which way the head points. A shoulder check is the head turning at least 30° away from the driver's normal position. A face that disappears partway through a turn also counts, because a real shoulder check often turns the face out of view.
-2. **Turns and lane changes (road video).** The road picture slides sideways when the car turns. A big one-way slide is a turn. A small slide out and back is a possible lane change. Lane changes are the weakest part, so the player has a "Mark a lane change here" button.
-3. **Missed shoulder check.** This is a turn or lane change with no head turn in the 5 seconds before it.
-4. **Stop signs (road video).** The MediaPipe Object Detector (EfficientDet-Lite0, trained on COCO, which includes "stop sign") spots signs.
-5. **Rolling stop.** The app watches how much the road picture changes. A full stop is the picture staying almost still for at least 0.75 s while a stop sign is in view or just after it. Otherwise it is a rolling stop.
+If a phone can't use both cameras at once in the browser (all iPhones, many Androids), the drive records the road only and checks stop signs. For shoulder checks too, record with a dual-camera app and use **Upload videos instead**.
 
-All thresholds are in `camera-test/analysis.js` (`DEFAULTS`). They are first guesses and need tuning on real drives. The "Download data" button saves the raw numbers for that.
+### What it checks today
 
-## Running it
+- **Shoulder checks** before turns and lane changes (head turn of 30°+ in the 5 s before).
+- **Full stops** at stop signs. With GPS: at or below 3 km/h for 0.75 s. Without GPS: the picture stays still.
+- **Turns** come from GPS heading when available (more reliable), otherwise from the picture sliding sideways. Lane changes come from the picture.
 
-Any static web server works, for example:
+**Score** starts at 100: −6 per missed shoulder check, −10 per rolling stop. **G2 readiness** uses the last 5 drives across the 3 skills the coach can check; a skill needs 3+ attempts and 90%+ right to count as "Ready". Other Ontario test items show "Not checked yet".
+
+All thresholds are in `app/lib/analysis.js` (`DEFAULTS`). They are first guesses and need tuning on real drives.
+
+## Privacy
+
+Videos never leave the phone. The account stores the score, mistakes and the drive's measurements (speed, head angle, picture movement; no images) so progress follows the user and so the rules can be tuned later.
+
+## Running it locally
 
 ```
-cd camera-test
+cd app
 python3 -m http.server 8000
 # open http://localhost:8000
 ```
 
-Tests for the detection logic: `cd camera-test && npm test` (Node 18+).
+Tests: `cd app && npm test` (Node 18+).
 
-Hosting is planned on Google Cloud (e.g. Cloud Storage or Firebase Hosting). It's just static files.
+Cameras and GPS need HTTPS on a real phone, so test on the hosted version (see `docs/google-cloud-setup.md`).
 
-## Recording tips
+## Updating
 
-- The phone must be mounted. Never handle it while driving.
-- Record both cameras for the whole drive. Many Android phones have "dual recording" in the camera app. On iPhone, a dual-camera app such as DoubleTake records both at once. Otherwise use two phones.
-- If the two recordings didn't start at the same moment, enter the gap under "Videos didn't start at the same moment?".
+- When app files change, bump `VERSION` in `app/sw.js` so installed phones pick up the update.
+- `tools/build-firebase.sh` rebuilds `app/vendor/firebase.mjs` (the sign-in and database library) from a pinned version.
 
-## Known limits (prototype)
+## Known limits (v1)
 
-- Speed comes from how much the picture changes, not GPS. Stopped traffic beside you can confuse it.
-- Lane changes on gentle or curved roads may be missed. Use the mark button.
-- Thresholds have only been checked on synthetic test clips so far, not real drives.
-- Nothing is double-checked by a vision AI model yet. That's a planned next step for flagged clips.
+- Lane changes on gentle or curved roads may be missed.
+- Thresholds have only been checked on synthetic clips so far, not real drives.
+- Checking takes about as long as the drive.
+- Replays only work on the phone that recorded the drive.

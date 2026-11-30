@@ -19,6 +19,10 @@ export const DEFAULTS = {
   stopSignMin: 0.4,       // detector confidence for a stop sign
   stoppedRatio: 0.2,      // motion below 20% of normal driving motion = stopped
   stoppedMinSec: 0.75,    // must stay stopped this long to count as a full stop
+  stoppedKmh: 3,          // with GPS: at or below this speed counts as stopped
+  gpsTurnDeg: 60,         // with GPS: heading change this big within gpsTurnSec = a turn
+  gpsTurnSec: 10,
+  gpsTurnMinKmh: 4,       // ignore heading while nearly stopped (GPS heading is noise then)
 };
 
 // Head yaw from face landmarks. Uses the nose tip's position between the two
@@ -135,7 +139,12 @@ export function detectStops(road, opts = {}) {
   return encounters.filter((e) => e.hits >= 2).map((e) => {
     // look from first sighting until 4 s after the sign leaves the picture
     const win = road.filter((r) => r.t >= e.firstSeen && r.t <= e.lastSeen + 4);
-    const flags = win.map((r) => r.motion != null && r.motion <= stoppedBelow);
+    // GPS speed is the better signal when we have it for most of the window
+    const withSpeed = win.filter((r) => r.speed != null);
+    const useGps = win.length > 0 && withSpeed.length >= win.length * 0.6;
+    const flags = win.map((r) => useGps
+      ? r.speed != null && r.speed <= o.stoppedKmh
+      : r.motion != null && r.motion <= stoppedBelow);
     const stops = runs(win, flags, o.stoppedMinSec);
     const minMotion = Math.min(...win.map((r) => r.motion ?? Infinity));
     return {
@@ -143,7 +152,8 @@ export function detectStops(road, opts = {}) {
       signLastSeen: e.lastSeen,
       fullStop: stops.length > 0,
       stoppedFor: stops.length ? stops[0].end - stops[0].start : 0,
-      lowestMotionPct: normal ? Math.round((minMotion / normal) * 100) : null,
+      lowestMotionPct: normal && Number.isFinite(minMotion) ? Math.round((minMotion / normal) * 100) : null,
+      lowestKmh: useGps ? Math.round(Math.min(...withSpeed.map((r) => r.speed))) : null,
     };
   });
 }
@@ -189,4 +199,81 @@ export function horizontalShift(prev, cur, w, h, maxShift = 8) {
     if (err < bestErr - 1e-9 || (Math.abs(err - bestErr) < 1e-9 && Math.abs(d) < Math.abs(best))) { bestErr = err; best = d; }
   }
   return best;
+}
+
+// --- GPS helpers ------------------------------------------------------------
+// gps fix: { t, lat, lng, speed (km/h or null), heading (deg or null), acc (m) }
+
+// Speed in km/h at time t, from the nearest GPS fix within 2 s (else null).
+export function speedAt(gps, t) {
+  let best = null, bestD = 2;
+  for (const g of gps) {
+    const d = Math.abs(g.t - t);
+    if (d <= bestD && g.speed != null) { best = g.speed; bestD = d; }
+  }
+  return best;
+}
+
+// Copy GPS speed onto road samples so stop checks can use it.
+export function attachSpeed(road, gps) {
+  if (!gps || !gps.length) return road;
+  return road.map((r) => ({ ...r, speed: speedAt(gps, r.t) }));
+}
+
+function haversineM(a, b) {
+  const R = 6371000, rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+
+// Distance driven in km, skipping poor fixes and GPS jumps.
+export function distanceKm(gps) {
+  let m = 0, prev = null;
+  for (const g of gps || []) {
+    if (g.lat == null || (g.acc != null && g.acc > 40)) continue;
+    if (prev) { const d = haversineM(prev, g); if (d < 200) m += d; }
+    prev = g;
+  }
+  return m / 1000;
+}
+
+function angleDiff(a, b) { return ((b - a + 540) % 360) - 180; }
+
+// Turns from GPS heading: the car's direction changes by a lot in a short time.
+// More reliable than the picture slide for turns at intersections.
+export function detectTurnsFromHeading(gps, opts = {}) {
+  const o = { ...DEFAULTS, ...opts };
+  const fixes = (gps || []).filter((g) => g.heading != null && g.speed != null && g.speed >= o.gpsTurnMinKmh);
+  const out = [];
+  let skipUntil = -Infinity;
+  for (let i = 0; i < fixes.length; i++) {
+    const a = fixes[i];
+    if (a.t < skipUntil) continue;
+    let turn = 0, prevH = a.heading, startT = null;
+    for (let j = i + 1; j < fixes.length && fixes[j].t - a.t <= o.gpsTurnSec; j++) {
+      const step = angleDiff(prevH, fixes[j].heading);
+      // the turn starts at the last fix before the heading began to change
+      if (startT == null && Math.abs(step) > 3) startT = fixes[j - 1].t;
+      turn += step;
+      prevH = fixes[j].heading;
+      if (Math.abs(turn) >= o.gpsTurnDeg) {
+        out.push({ t: startT ?? a.t, kind: 'turn', direction: turn > 0 ? 'right' : 'left', amount: turn, source: 'gps' });
+        skipUntil = fixes[j].t + 2;
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+// All manoeuvres: GPS turns when GPS is available (picture-based turns are
+// then dropped as duplicates), plus picture-based lane changes.
+export function combineManeuvers(road, gps, opts = {}) {
+  const pic = detectManeuvers(road, opts);
+  const hasHeading = (gps || []).filter((g) => g.heading != null).length >= 10;
+  if (!hasHeading) return pic;
+  const gpsTurns = detectTurnsFromHeading(gps, opts);
+  const lanes = pic.filter((m) => m.kind === 'lane' && !gpsTurns.some((g) => Math.abs(g.t - m.t) < 6));
+  return [...gpsTurns, ...lanes].sort((a, b) => a.t - b.t);
 }

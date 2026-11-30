@@ -1,0 +1,49 @@
+// Offline support: the app and its models are kept on the phone after the
+// first visit, so it opens instantly and works with no signal.
+// Bump VERSION whenever app files change.
+const VERSION = 'v1';
+const CORE = [
+  './', './index.html', './styles.css', './main.js', './config.js', './manifest.webmanifest',
+  './lib/analysis.js', './lib/coach.js', './lib/store.js', './lib/drives.js', './lib/cloud.js',
+  './lib/engine.js', './lib/recorder.js', './icons/icon.svg', './icons/icon-192.png',
+];
+const HEAVY = [
+  './vendor/vision_bundle.mjs', './vendor/wasm/vision_wasm_internal.js', './vendor/wasm/vision_wasm_internal.wasm',
+  './models/face_landmarker.task', './models/efficientdet_lite0.tflite',
+];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil((async () => {
+    const c = await caches.open(VERSION);
+    await c.addAll(CORE);
+    // The big model files are cached in the background; failures are fine.
+    c.addAll(HEAVY).catch(() => {});
+    self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil((async () => {
+    for (const k of await caches.keys()) if (k !== VERSION) await caches.delete(k);
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  // Pages: try the network first so updates show up, fall back to the copy.
+  if (e.request.mode === 'navigate') {
+    e.respondWith(fetch(e.request).then((r) => { caches.open(VERSION).then((c) => c.put('./', r.clone())); return r; }).catch(() => caches.match('./')));
+    return;
+  }
+  e.respondWith((async () => {
+    const hit = await caches.match(e.request);
+    if (hit) return hit;
+    const res = await fetch(e.request);
+    if (res.ok && (url.pathname.includes('/vendor/') || url.pathname.includes('/models/'))) {
+      const c = await caches.open(VERSION); c.put(e.request, res.clone());
+    }
+    return res;
+  })());
+});
