@@ -173,7 +173,17 @@ input[type=email], input[type=password], input[type=number], input[type=file] {
 /* Big centred lockup on welcome and sign-in: the first thing people see */
 .brand-hero { display: flex; flex-direction: column; align-items: center; gap: 18px; color: var(--gold); padding: 6px 0 10px; }
 .brand-hero .dial, .brand-hero .wordmark { display: block; }
-.brand-hero .dial { filter: drop-shadow(0 14px 24px rgba(0,0,0,.28)); }
+.dial.dial-3d { overflow: visible; }
+.brand-hero .dial { filter: drop-shadow(0 14px 24px rgba(0,0,0,.28)); transform: perspective(700px) rotateY(-12deg) rotateX(5deg); }
+/* The big Dial's needle sweeps up to the top and settles back, like a gauge waking up, then rests a moment */
+.dial.sweep .needle { animation: dial-sweep 6s cubic-bezier(.45,.05,.3,1) .4s infinite both; }
+@keyframes dial-sweep {
+  0%, 100% { transform: rotate(48deg); }
+  38% { transform: rotate(-64deg); }
+  46% { transform: rotate(-52deg); }
+  52% { transform: rotate(-58deg); }
+  70% { transform: rotate(-30deg); }
+}
 :root[data-theme="light"] .brand-hero .dial { filter: drop-shadow(0 10px 18px rgba(14,26,43,.12)); }
 @media (prefers-color-scheme: light) { :root:not([data-theme]) .brand-hero .dial { filter: drop-shadow(0 10px 18px rgba(14,26,43,.12)); } }
 .top.top-end { justify-content: flex-end; }
@@ -315,7 +325,7 @@ h1 { font-size: 36px; }
 .dial-hero .pct small { font-size: 32px; color: var(--gold); font-weight: 300; margin-left: 2px; }
 .dial-hero .lbl { font-size: 12px; letter-spacing: .22em; text-transform: uppercase; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
 .dial.ready { --needle-color: var(--ink); }
-@media (prefers-reduced-motion: reduce) { .dial .needle { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .dial .needle { transition: none; } .dial.sweep .needle { animation: none; } }
 
 /* Falling leaves live behind the page */
 #leaves { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
