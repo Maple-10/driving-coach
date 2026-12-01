@@ -7,6 +7,7 @@ import { transition, setDirection, wireTilt, wirePresses, slab, haptic } from '.
 import { brandHTML, dialSVG } from './lib/brand.js';
 import { startLeaves } from './lib/leaves.js';
 import { t, setLang, pickLang, LANGS, lang } from './lib/i18n.js';
+import { isNativeApp } from './lib/native.js';
 import { MOCK, mockVerdict, skillStreaks, BADGES, earnedBadges, newBadgesFor, troubleSpots, fixedSpots, spotsFixedBy, todaysFocus, readyVerdict, READY_RULES, drivesNearCentre, daysUntil, mapsLink } from './lib/practice.js';
 
 const $app = document.getElementById('app');
@@ -108,12 +109,23 @@ function onLeave(fn) { cleanup.push(fn); }
 function leave() { cleanup.forEach((fn) => { try { fn(); } catch (e) { console.warn(e); } }); cleanup = []; }
 
 // --- theme ----------------------------------------------------------------------
+let currentTheme = 'dark';
 async function applyTheme() {
   const theme = (await local.get('theme')) || 'dark'; // Midnight is the brand default
+  currentTheme = theme;
   if (theme === 'auto') document.documentElement.removeAttribute('data-theme');
   else document.documentElement.setAttribute('data-theme', theme);
   return theme;
 }
+
+// --- legal pages (privacy.html, terms.html, safety.html) ---------------------------
+// Plain pages outside the app, so app stores and visitors can read them too.
+// They get the app's language and theme so they look and read the same.
+const legalHref = (page) => `${page}.html?lang=${encodeURIComponent(lang().code)}&theme=${encodeURIComponent(currentTheme)}`;
+const agreeLine = () => `<p class="muted small center legal-line">${t('By continuing, you agree to the {terms} and {privacy}.', {
+  terms: `<a href="${legalHref('terms')}">${t('Terms of Use')}</a>`,
+  privacy: `<a href="${legalHref('privacy')}">${t('Privacy Policy')}</a>`,
+})}</p>`;
 
 // --- language ---------------------------------------------------------------------
 const langSelect = (cls = '') => `<select class="lang-select ${cls}" aria-label="${t('Language')}">${LANGS.map((l) => `<option value="${l.code}" ${l.code === lang().code ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>`;
@@ -138,7 +150,7 @@ screens.welcome = async () => {
     <div class="card steps">
       <div class="step"><span class="ic">${I.phone}</span><div><h3>${t('Mount your phone')}</h3><p class="muted small">${t('On the dash or windshield, facing forward, before you start the car. Never hold it while driving.')}</p></div></div>
       <div class="step"><span class="ic">${I.eye}</span><div><h3>${t('Both cameras record')}</h3><p class="muted small">${t('The back camera films the road, the front camera films you to see your shoulder checks. GPS measures your speed.')}</p></div></div>
-      <div class="step"><span class="ic">${I.lock}</span><div><h3>${t('Videos stay on your phone')}</h3><p class="muted small">${t('Only your scores and progress are saved to your account. You can delete any drive.')}</p></div></div>
+      <div class="step"><span class="ic">${I.lock}</span><div><h3>${t('Videos stay on your phone')}</h3><p class="muted small">${t("Your account saves your scores and each drive's measurements, like speed and route. No pictures. You can delete any drive.")}</p></div></div>
     </div>
     <label class="consent card">
       <input type="checkbox" id="agree">
@@ -147,6 +159,7 @@ screens.welcome = async () => {
     <div class="spacer"></div>
     <button class="primary full" id="go" disabled>${t('Continue')}</button>
     <a class="ghost center" href="#/try">${t('Or try the 10-second shoulder check first')}</a>
+    ${agreeLine()}
   `);
   wireLangSelect(root, () => { leave(); screens.welcome(); });
   const agree = root.querySelector('#agree'), btn = root.querySelector('#go');
@@ -167,11 +180,13 @@ screens.signin = async () => {
         <h1>${mode === 'in' ? t('Sign in') : t('Create your account')}</h1>
         <p class="muted">${t('Your account keeps your scores and G2 progress safe if you change phones.')}</p>
       </div>
+      ${isNativeApp() ? '' : `
       <button class="secondary full" id="google">
         <svg viewBox="0 0 24 24"><path fill="#4285F4" d="M22.5 12.2c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 0 1-2.2 3.3v2.7h3.6c2-1.9 3.2-4.7 3.2-8z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.8c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.8A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.8 14.1a6.6 6.6 0 0 1 0-4.2V7.1H2.1a11 11 0 0 0 0 9.8z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.6l3.2-3.2A11 11 0 0 0 2.1 7.1l3.7 2.8C6.7 7.3 9.1 5.4 12 5.4z"/></svg>
         ${t('Continue with Google')}
       </button>
       <div class="divider">${t('or with email')}</div>
+      `}
       <form class="stack" id="form">
         <label class="field">${t('Email')}<input type="email" id="email" autocomplete="email" required></label>
         <label class="field">${t('Password')}<input type="password" id="pw" autocomplete="${mode === 'in' ? 'current-password' : 'new-password'}" minlength="6" required></label>
@@ -182,8 +197,9 @@ screens.signin = async () => {
         <button class="ghost" id="switch">${mode === 'in' ? t('New here? Create an account') : t('Have an account? Sign in')}</button>
         ${mode === 'in' ? `<button class="ghost" id="forgot">${t('Forgot password')}</button>` : ''}
       </div>
+      ${agreeLine()}
     `);
-    root.querySelector('#google').onclick = async () => {
+    if (root.querySelector('#google')) root.querySelector('#google').onclick = async () => {
       try { await cloud.signInGoogle(); } catch (e) { draw(t(cloud.friendlyAuthError(e))); }
     };
     root.querySelector('#switch').onclick = () => { mode = mode === 'in' ? 'up' : 'in'; draw(); };
@@ -321,7 +337,14 @@ screens.setup = async (mode = 'practice') => {
     err.textContent = e.name === 'NotAllowedError' ? t('Camera access was blocked. Allow the camera for this site in your browser settings, then try again.') : (e.message || t('Could not open the camera.'));
     set('#c-road', false, t('Road camera is off'));
   }
-  root.querySelector('#start').onclick = () => { window.__handoffCams = cams; go(`#/recording/${mock ? 'mock' : 'practice'}`); };
+  const { askMotionPermission } = await import('./lib/capture/imu.js');
+  root.querySelector('#start').onclick = async () => {
+    // iPhones only share motion data after a tap, and the microphone (for the
+    // turn-signal tick) is asked for now, while parked, not mid-drive
+    await askMotionPermission();
+    if (!cams?.native) try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((tr) => tr.stop()); } catch { /* fine: signals just won't be checked */ }
+    window.__handoffCams = cams; go(`#/recording/${mock ? 'mock' : 'practice'}`);
+  };
 };
 
 screens.recording = async (mode = 'practice') => {
@@ -357,8 +380,8 @@ screens.recording = async (mode = 'practice') => {
     if (stopped) return; stopped = true;
     clearInterval(tick);
     root.querySelector('#end span:last-child').textContent = t('Saving…');
-    const { videos, gps, durationSec } = await recorder.stop();
-    const drive = { id, createdAt: Date.now() - durationSec * 1000, durationSec, source: 'recorded', mode: mock ? 'mock' : 'practice', status: 'analysing', gps, offset: 0, hasDriverVideo: !!videos.driver };
+    const { videos, gps, imu, signal, durationSec, offset } = await recorder.stop();
+    const drive = { id, createdAt: Date.now() - durationSec * 1000, durationSec, source: videos.native ? 'app' : 'recorded', mode: mock ? 'mock' : 'practice', status: 'analysing', gps, imu, signal, offset, hasDriverVideo: !!videos.driver };
     await local.putVideos(id, videos);
     await saveDrive(drive);
     await local.clearChunks(id);
@@ -437,9 +460,22 @@ screens.analyse = async (id) => {
         root.querySelector('#msg').textContent = t('{done} of {total} watched', { done: fmtClock(done), total: fmtClock(total) });
       },
     });
-    drive.samples = { road: samples.road, driver: samples.driver, manual: [] };
+    drive.samples = { road: samples.road, driver: samples.driver, manual: [], engine: samples.engine };
     drive.durationSec = drive.durationSec || samples.durationSec;
-    drive.report = buildReport({ ...drive.samples, gps: drive.gps }, { durationSec: drive.durationSec });
+    // uploaded drives: listen for the turn signal in the videos' own sound
+    // and drives from the phone app, which records the sound in its own file
+    if (!drive.signal && (drive.source === 'upload' || videos.native)) {
+      const { signalFromVideoFile } = await import('./lib/capture/signal.js');
+      const file = videos.native ? videos.audio : videos.driver || videos.road;
+      try { drive.signal = file && await signalFromVideoFile(typeof file === 'string' ? await (await fetch(file)).blob() : file); } catch { drive.signal = null; }
+    }
+    let speedTiles = null;
+    if (drive.gps?.length) {
+      const { loadSpeedTiles } = await import('./lib/capture/gps.js');
+      // the phone app has no copy of the tiles: fetch them from Dryv's site
+      speedTiles = await loadSpeedTiles(drive.gps, ...(isNativeApp() ? ['https://dryv.ca/speed/'] : []));
+    }
+    drive.report = buildReport({ ...drive.samples, engine: samples.engine, gps: drive.gps, imu: drive.imu, signal: drive.signal, speedTiles }, { durationSec: drive.durationSec });
     drive.status = 'done';
     await saveDrive(drive);
     if (alive) go(`#/drive/${id}`);
@@ -539,7 +575,7 @@ screens.replay = async (id, which) => {
     for (const h of detectHeadChecks(drive.samples.driver)) if (h.end >= from && h.start <= to) heads.push(h);
   }
   const pct = (t) => `${Math.max(0, Math.min(100, ((t - from) / span) * 100))}%`;
-  const isCheck = ev.skill !== 'stop';
+  const isCheck = ev.kind ? ev.kind === 'turn' || ev.kind === 'lane' : ev.skill !== 'stop';
   const n = rep.fixes.length;
   const title = fixIndex != null ? t('Fix {i} of {n} · at {time}', { i: fixIndex + 1, n, time: fmtClock(ev.t) }) : t('At {time}', { time: fmtClock(ev.t) });
   const root = render(`
@@ -551,7 +587,7 @@ screens.replay = async (id, which) => {
     <div class="timeline">
       <button class="play" id="play" aria-label="${t('Play')}">${I.play}</button>
       <div class="track-wrap">
-        <div class="track-label"><span>${isCheck ? (ev.skill === 'check-turn' ? t('Turn') : t('Lane change')) : t('Stop sign')}</span><span>${isCheck ? t('Blue = head turned') : ''}</span></div>
+        <div class="track-label"><span>${trackLabel(ev)}</span><span>${isCheck ? t('Blue = head turned') : ''}</span></div>
         <div class="track" id="track">
           ${heads.map((h) => `<div class="head" style="left:${pct(h.start)};width:calc(${pct(h.end)} - ${pct(h.start)} + 4px)"></div>`).join('')}
           <div class="mark" style="left:${pct(ev.t)}"></div>
@@ -663,7 +699,7 @@ screens.settings = async () => {
     <div class="card stack">
       <h3>${t('Account')}</h3>
       ${cloud.cloudEnabled
-        ? (u ? `<p class="muted">${t('Signed in as {name}', { name: esc(u.email || u.displayName || t('you')) })}</p><button class="secondary" id="out">${t('Sign out')}</button>`
+        ? (u ? `<p class="muted">${t('Signed in as {name}', { name: esc(u.email || u.displayName || t('you')) })}</p><button class="secondary" id="out">${t('Sign out')}</button><button class="ghost danger" id="delAccount">${t('Delete account')}</button>`
              : `<button class="primary" data-go="#/signin">${t('Sign in')}</button>`)
         : `<p class="muted">${t('This version keeps everything on this phone. Accounts turn on once the app is connected to Google Cloud.')}</p>`}
     </div>
@@ -680,7 +716,13 @@ screens.settings = async () => {
     </div>
     <div class="card stack">
       <h3>${t('Privacy')}</h3>
-      <p class="muted small">${est ? t("Drive videos stay on this phone (using about {n} MB). Your scores, mistakes and the drive's measurements (speed, head angle, no pictures) are saved to your account so your progress follows you.", { n: Math.round((est.usage || 0) / 1e6) }) : t("Drive videos stay on this phone. Your scores, mistakes and the drive's measurements (speed, head angle, no pictures) are saved to your account so your progress follows you.")}</p>
+      <p class="muted small">${est ? t("Drive videos stay on this phone (using about {n} MB). Your scores, mistakes and the drive's measurements (speed, route, head angle, no pictures) are saved to your account so your progress follows you.", { n: Math.round((est.usage || 0) / 1e6) }) : t("Drive videos stay on this phone. Your scores, mistakes and the drive's measurements (speed, route, head angle, no pictures) are saved to your account so your progress follows you.")}</p>
+    </div>
+    <div class="card stack">
+      <h3>${t('Legal')}</h3>
+      <a class="ghost" href="${legalHref('privacy')}">${t('Privacy Policy')}</a>
+      <a class="ghost" href="${legalHref('terms')}">${t('Terms of Use')}</a>
+      <a class="ghost" href="${legalHref('safety')}">${t('Driving safety')}</a>
     </div>
     <div class="card stack">
       <h3>${t('For testing')}</h3>
@@ -691,7 +733,39 @@ screens.settings = async () => {
   wireLangSelect(root, () => { leave(); screens.settings(); });
   root.querySelectorAll('[data-theme-btn]').forEach((b) => b.onclick = async () => { await local.set('theme', b.dataset.themeBtn); screens.settings(); });
   root.querySelector('#out')?.addEventListener('click', async () => { await cloud.signOutUser(); go('#/signin'); });
+  root.querySelector('#delAccount')?.addEventListener('click', deleteAccountFlow);
 };
+
+// Deletes the account and everything synced to it. Firebase needs a recent
+// sign-in for this, so check that before deleting anything.
+async function deleteAccountFlow() {
+  const u = cloud.user();
+  if (!u) return;
+  if (!confirm(t("Delete your account and all the drive results saved to it? This can't be undone."))) return;
+  if (!cloud.signedInRecently()) {
+    alert(t('For your security, sign in again, then go to Settings and tap Delete account.'));
+    await cloud.signOutUser();
+    return go('#/signin');
+  }
+  const uid = u.uid;
+  const alsoPhone = confirm(t('Also delete the drives and videos on this phone? Tap Cancel to keep them on this phone.'));
+  try {
+    await cloud.deleteAccount();
+  } catch (e) {
+    console.error(e);
+    if (String(e?.code || '').includes('requires-recent-login')) {
+      alert(t('For your security, sign in again, then go to Settings and tap Delete account.'));
+      try { await cloud.signOutUser(); } catch { /* already out */ }
+      return go('#/signin');
+    }
+    return toast(t("Couldn't delete your account. Check your connection and try again."));
+  }
+  if (alsoPhone) {
+    for (const d of await local.listDrives()) if (d.owner === uid) await local.deleteDrive(d.id);
+  }
+  toast(t('Your account was deleted.'));
+  go('#/signin');
+}
 
 // --- coaching text, in the chosen language ---------------------------------------
 // Reports are saved in English; these rebuild the words from the numbers so a
@@ -700,7 +774,11 @@ const fixCount = (n) => (n === 0 ? t('Nothing to fix') : n === 1 ? t('1 thing to
 
 function fixSummary(f, rep) {
   if (f.total == null) return f.summary; // drives checked before this version
-  const label = { 'check-lane': t('Lane changes'), 'check-turn': t('Turns'), stop: t('Stop signs') }[f.skill];
+  if (f.skill === 'following') return t('Too close to the car ahead {n} times.', { n: f.missed });
+  if (f.skill === 'eyes') return t('Eyes down for 2 s or more {n} times.', { n: f.missed });
+  if (f.skill === 'speed') return t('Over the limit {n} times.', { n: f.missed });
+  if (f.skill === 'braking') return t('Hard stops: {n}.', { n: f.missed });
+  const label = { 'check-lane': t('Lane changes'), 'check-turn': t('Turns'), stop: t('Stop signs'), mirror: t('Mirror checks'), signal: t('Signals') }[f.skill];
   let s = t('{label}: missed {m} of {n}.', { label, m: f.missed, n: f.total });
   if (f.skill === 'stop' && f.maxKmh != null) s += ` ${t('Rolled through at up to {n} km/h.', { n: f.maxKmh })}`;
   return s;
@@ -709,16 +787,32 @@ function fixSummary(f, rep) {
 function wentWell(rep) {
   const good = Object.entries(rep.counts || {}).filter(([, c]) => c.total && !c.missed);
   if (!good.length) return '';
-  const name = { 'check-lane': t('shoulder checks on lane changes'), 'check-turn': t('shoulder checks on turns'), stop: t('full stops at stop signs') };
+  const name = { 'check-lane': t('shoulder checks on lane changes'), 'check-turn': t('shoulder checks on turns'), stop: t('full stops at stop signs'),
+    mirror: t('mirror checks'), signal: t('signals'), following: t('a safe gap'), eyes: t('eyes on the road'), speed: t('speed limits'), braking: t('smooth braking') };
   return `<p class="muted">${esc(t('Went well: {list}.', { list: good.map(([k, c]) => `${name[k]} (${c.total}/${c.total})`).join(', ') }))}</p>`;
 }
 
+function trackLabel(e) {
+  const k = e.kind || (e.skill === 'stop' ? 'stop' : e.skill === 'check-turn' ? 'turn' : 'lane');
+  return { turn: t('Turn'), lane: t('Lane change'), stop: t('Stop sign'), following: t('Following distance'), eyes: t('Eyes on the road'), speed: t('Speed limits'), braking: t('Smooth braking') }[k] || '';
+}
+
 function eventTitle(e) {
+  if (e.kind === 'following') return t('Following too closely');
+  if (e.kind === 'eyes') return t('Eyes off the road');
+  if (e.kind === 'speed') return t('Over the speed limit');
+  if (e.kind === 'braking') return t('Hard braking');
   if (e.skill === 'stop') return e.ok ? t('Stop sign: full stop') : t('Stop sign: rolling stop');
   if (!e.kind) return e.title;
   const what = e.kind === 'turn'
     ? (e.direction === 'left' ? t('Left turn') : e.direction === 'right' ? t('Right turn') : t('Turn'))
     : (e.direction === 'left' ? t('Lane change left') : e.direction === 'right' ? t('Lane change right') : t('Lane change'));
+  if (e.parts) {
+    // full capture engine: one event checks shoulder, mirror and signal
+    if (e.ok) return `${what}: ${t('all checks seen')}`;
+    const miss = { 'check-turn': t('no shoulder check'), 'check-lane': t('no shoulder check'), mirror: t('no mirror check'), signal: t('no signal') };
+    return `${what}: ${e.parts.filter((p) => !p.ok).map((p) => miss[p.skill]).join(', ')}`;
+  }
   return `${what}: ${e.ok ? t('shoulder check seen') : t('no shoulder check')}`;
 }
 
@@ -728,6 +822,19 @@ function eventDetail(e) {
     return e.kmh != null ? t('Rolled through at {n} km/h.', { n: e.kmh }) : t('The car kept moving past the sign.');
   }
   if (!e.kind) return e.detail;
+  if (e.kind === 'following') return t('About {n} s behind the car ahead. Aim for at least 2 s.', { n: e.gap });
+  if (e.kind === 'eyes') return t('Looked down for {n} s while moving.', { n: e.durSec });
+  if (e.kind === 'speed') return t('Up to {kmh} km/h in a {limit} km/h zone.', { kmh: e.kmh, limit: e.limit }) + ' (© OpenStreetMap)';
+  if (e.kind === 'braking') return t('Slowed at {g} g. Look further ahead and brake earlier and more gently.', { g: e.g });
+  if (e.parts) {
+    const bits = [];
+    for (const p of e.parts) {
+      if (p.skill === 'mirror') bits.push(p.ok ? t('Mirror check at {time}.', { time: fmtClock(e.mirrorAt ?? e.t) }) : t('No mirror glance in the 10 seconds before.'));
+      else if (p.skill === 'signal') bits.push(p.ok ? (e.signalLate ? t('Signal on, but late.') : t('Signal on in time.')) : t('No signal heard before you moved.'));
+      else bits.push(p.ok ? t('You turned your head at {time}.', { time: fmtClock(e.checkAt ?? e.t) }) : t('No head turn in the 5 seconds before.'));
+    }
+    return bits.join(' ');
+  }
   return e.ok ? (e.checkAt != null ? t('You turned your head at {time}.', { time: fmtClock(e.checkAt) }) : e.detail) : t('No head turn in the 5 seconds before.');
 }
 
@@ -875,7 +982,7 @@ function supervisorBrief(done, test) {
   if (fix) watch.push(fix.total ? t('{skill} (missed {m} of {n} on the last drive)', { skill: t(fix.title), m: fix.missed, n: fix.total }) : t(fix.title));
   for (const s of spots.slice(0, 2)) watch.push(t('{skill} at this spot, missed {m} of {n} times: {link}', { skill: skillShort(s.skill), m: s.missed, n: s.total, link: mapsLink(s) }));
   if (watch.length) { lines.push('', t('Please watch for on the next drive:')); watch.forEach((w, i) => lines.push(`${i + 1}. ${w}`)); }
-  lines.push('', t('Videos stay on my phone. Only scores are shared.'));
+  lines.push('', t('Videos stay on my phone and are never shared.'));
   return lines.join('\n');
 }
 

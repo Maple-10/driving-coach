@@ -4,7 +4,7 @@ export { initializeApp } from 'firebase/app';
 export {
   getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect,
   getRedirectResult, signInWithEmailAndPassword, createUserWithEmailAndPassword,
-  sendPasswordResetEmail, signOut, indexedDBLocalPersistence, browserLocalPersistence, setPersistence,
+  sendPasswordResetEmail, signOut, deleteUser, indexedDBLocalPersistence, browserLocalPersistence, setPersistence,
 } from 'firebase/auth';
 export {
   getFirestore, doc, setDoc, getDocs, deleteDoc, collection, query, orderBy, limit, writeBatch,
