@@ -1,0 +1,98 @@
+{
+  "generated": "2026-12-01",
+  "signal": {
+    "what": "Turn signal heard (tick-tock), 150 simulated 90 s drives with road noise, engine hum, talking",
+    "recall": 70.6,
+    "precision": 82.5,
+    "signals": 293,
+    "medianOnsetErrSec": 0,
+    "musicDrivesSafelyIgnored": "13/18"
+  },
+  "lanes": {
+    "what": "Lane position and lane changes from the road camera, 30 simulated 30 s clips (dashed lines, shadows, noise)",
+    "framesWithPosition": 98.5,
+    "medianPositionErrorLaneWidths": 0.003,
+    "p95PositionErrorLaneWidths": 0.095,
+    "laneChangeRecall": 76.7,
+    "laneChangeDirectionCorrect": 100,
+    "laneChangePrecision": 100,
+    "highConfidenceWrong": "0/23"
+  },
+  "gyro": {
+    "what": "Turns and lane changes from the phone gyroscope + GPS, 150 simulated routes with curves, stops, drift and noise (20% of phones report reversed)",
+    "turns": {
+      "recall": 97.3,
+      "precision": 97.3,
+      "directionCorrect": 100,
+      "medianStartErrSec": 0.4,
+      "count": 292
+    },
+    "laneChanges": {
+      "recall": 94.6,
+      "precision": 88.6,
+      "directionCorrect": 97.3,
+      "medianStartErrSec": 0.15,
+      "count": 312
+    },
+    "reversedPhonesDetected": 100
+  },
+  "glances": {
+    "what": "Where the driver looked, from head + eye angles, 150 simulated drivers (phone anywhere, mirrored or not, noisy)",
+    "leftRightWorkedOut": 100,
+    "byZone": {
+      "left-mirror": {
+        "correct": 97.6,
+        "missed": 1,
+        "wrongZone": 1.4
+      },
+      "rear-mirror": {
+        "correct": 94.1,
+        "missed": 5.5,
+        "wrongZone": 0.4
+      },
+      "right-mirror": {
+        "correct": 94.2,
+        "missed": 0,
+        "wrongZone": 5.8
+      },
+      "left-shoulder": {
+        "correct": 99.8,
+        "missed": 0,
+        "wrongZone": 0.2
+      },
+      "right-shoulder": {
+        "correct": 99.6,
+        "missed": 0,
+        "wrongZone": 0.4
+      },
+      "down": {
+        "correct": 100,
+        "missed": 0,
+        "wrongZone": 0
+      }
+    },
+    "falseGlancesPerDrive": 0.29
+  },
+  "endToEnd": {
+    "what": "120 simulated drives, 6 turns/lane changes each; the driver randomly skips mirror (25%), signal (20%), shoulder check (30%)",
+    "faultsShown": 424,
+    "faultsShownThatWereWrong": 3,
+    "wrongFaultRate": 0.7,
+    "realMistakesCaught": 77.8,
+    "perSkill": {
+      "shoulder": {
+        "caught": 100,
+        "wrongWhenShown": 0.5
+      },
+      "mirror": {
+        "caught": 48,
+        "wrongWhenShown": 2.3
+      },
+      "signal": {
+        "caught": 82.1,
+        "wrongWhenShown": 0
+      }
+    },
+    "keptAsUnsurePerDrive": 0.8
+  }
+}
