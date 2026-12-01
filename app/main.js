@@ -509,7 +509,7 @@ screens.replay = async (id, which) => {
     <div class="timeline">
       <button class="play" id="play" aria-label="Play">${I.play}</button>
       <div class="track-wrap">
-        <div class="track-label"><span>${isCheck ? (ev.skill === 'check-turn' ? 'Turn' : 'Lane change') : 'Stop sign'}</span><span>${isCheck ? 'Yellow = head turned' : ''}</span></div>
+        <div class="track-label"><span>${isCheck ? (ev.skill === 'check-turn' ? 'Turn' : 'Lane change') : 'Stop sign'}</span><span>${isCheck ? 'Blue = head turned' : ''}</span></div>
         <div class="track" id="track">
           ${heads.map((h) => `<div class="head" style="left:${pct(h.start)};width:calc(${pct(h.end)} - ${pct(h.start)} + 4px)"></div>`).join('')}
           <div class="mark" style="left:${pct(ev.t)}"></div>
