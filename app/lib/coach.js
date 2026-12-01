@@ -9,9 +9,9 @@ import { eventsFromFused } from './capture/events.js';
 
 // How much each mistake costs. Rolling stops cost more: examiners treat them
 // as a serious error on the Ontario test.
-export const PENALTY = { 'check-lane': 6, 'check-turn': 6, stop: 10, mirror: 4, signal: 6, following: 8, eyes: 10 };
+export const PENALTY = { 'check-lane': 6, 'check-turn': 6, stop: 10, mirror: 4, signal: 6, following: 8, eyes: 10, speed: 8, braking: 5 };
 
-const SKILL_COPY = {
+export const SKILL_COPY = {
   'check-lane': {
     title: 'Shoulder check before lane changes',
     tip: 'Mirror, signal, then a quick look over your shoulder before you steer.',
@@ -36,6 +36,16 @@ const SKILL_COPY = {
     title: 'Keep a 2-second gap',
     tip: 'Pick a sign the car ahead passes, then count "one-thousand-one, one-thousand-two" before you reach it.',
     why: 'Following too closely leaves no time to stop. Examiners mark it.',
+  },
+  speed: {
+    title: 'Keep to the speed limit',
+    tip: 'Watch for limit signs, and check your speed after every turn onto a new road.',
+    why: 'Going over the limit is marked on the test, even by a little.',
+  },
+  braking: {
+    title: 'Smooth braking',
+    tip: 'Look well ahead so you can start slowing early, then brake gently and steadily.',
+    why: 'Sudden stops are marked as poor judgement and can cause a rear-end crash.',
   },
   eyes: {
     title: 'Eyes on the road',
@@ -79,7 +89,7 @@ export function toEvents(findings) {
       t: c.t, skill, ok: c.checked,
       title: c.checked ? `${what}: shoulder check seen` : `${what}: no shoulder check`,
       detail: c.checked ? `You turned your head at ${fmtTime(c.checkAt)}.` : 'No head turn in the 5 seconds before.',
-      side: c.direction || '',
+      side: c.direction || '', kind: c.kind, direction: c.direction || null, checkAt: c.checkAt ?? null,
     });
   }
   for (const s of findings.stops) {
@@ -87,7 +97,7 @@ export function toEvents(findings) {
     if (s.fullStop) detail = `Stopped for about ${s.stoppedFor.toFixed(1)} s.`;
     else if (s.lowestKmh != null) detail = `Rolled through at ${s.lowestKmh} km/h.`;
     else detail = 'The car kept moving past the sign.';
-    events.push({ t: s.t, skill: 'stop', ok: s.fullStop, title: s.fullStop ? 'Stop sign: full stop' : 'Stop sign: rolling stop', detail, kmh: s.lowestKmh });
+    events.push({ t: s.t, skill: 'stop', ok: s.fullStop, title: s.fullStop ? 'Stop sign: full stop' : 'Stop sign: rolling stop', detail, kmh: s.lowestKmh, stoppedFor: s.fullStop ? +s.stoppedFor.toFixed(1) : null });
   }
   return events.sort((a, b) => a.t - b.t).map((e, i) => ({ ...e, id: i }));
 }
@@ -107,6 +117,7 @@ export function buildReport(samples, meta = {}) {
     events = toEvents(findings);
     hasDriver = findings.hasDriver;
   }
+  events = placeEvents(events, samples.gps);
   const bySkill = {};
   const count = (part, id) => {
     const s = (bySkill[part.skill] ||= { skill: part.skill, total: 0, missed: 0, events: [] });
@@ -121,7 +132,7 @@ export function buildReport(samples, meta = {}) {
     .filter((s) => s.missed > 0)
     .sort((a, b) => b.missed * PENALTY[b.skill] - a.missed * PENALTY[a.skill])
     .slice(0, 3)
-    .map((s) => ({ ...SKILL_COPY[s.skill], skill: s.skill, eventIds: s.events, summary: fixSummary(s, events) }));
+    .map((s) => ({ ...SKILL_COPY[s.skill], skill: s.skill, eventIds: s.events, summary: fixSummary(s, events), missed: s.missed, total: s.total, maxKmh: maxKmh(s, events) }));
 
   const wentWell = Object.values(bySkill).filter((s) => s.missed === 0)
     .map((s) => wellSummary(s));
@@ -140,9 +151,31 @@ export function buildReport(samples, meta = {}) {
   };
 }
 
+function maxKmh(s, events) {
+  const kmh = s.events.map((id) => events[id].kmh).filter((k) => k != null);
+  return kmh.length ? Math.max(...kmh) : null;
+}
+
+// Where each moment happened (nearest GPS fix within 3 s), so repeat mistakes
+// at the same corner can be found later. Rounded to about 10 m.
+export function placeEvents(events, gps) {
+  if (!gps?.length) return events;
+  return events.map((e) => {
+    let best = null, bd = 3;
+    for (const g of gps) {
+      if (g.lat == null) continue;
+      const d = Math.abs(g.t - e.t);
+      if (d < bd) { best = g; bd = d; }
+    }
+    return best ? { ...e, lat: +best.lat.toFixed(4), lng: +best.lng.toFixed(4) } : e;
+  });
+}
+
 function fixSummary(s, events) {
   const noun = { 'check-lane': 'lane change', 'check-turn': 'turn', stop: 'stop sign', mirror: 'move', signal: 'move' }[s.skill];
   if (s.skill === 'following') return `Too close ${s.missed} time${s.missed > 1 ? 's' : ''} this drive.`;
+  if (s.skill === 'speed') return `Over the limit ${s.missed} time${s.missed > 1 ? 's' : ''} this drive.`;
+  if (s.skill === 'braking') return `${s.missed} hard stop${s.missed > 1 ? 's' : ''} this drive.`;
   if (s.skill === 'eyes') return `Eyes down for 2 s or more ${s.missed} time${s.missed > 1 ? 's' : ''}.`;
   let text = `Missed on ${s.missed} of ${s.total} ${noun}${s.total > 1 ? 's' : ''}.`;
   if (s.skill === 'stop') {
@@ -155,7 +188,8 @@ function fixSummary(s, events) {
 function wellSummary(s) {
   if (s.total === 1) {
     return { 'check-lane': 'a shoulder check on your lane change', 'check-turn': 'a shoulder check on your turn', stop: 'a full stop at the stop sign',
-      mirror: 'a mirror check before you moved', signal: 'your signal before you moved', following: 'a safe gap behind other cars', eyes: 'eyes on the road the whole drive' }[s.skill];
+      mirror: 'a mirror check before you moved', signal: 'your signal before you moved', following: 'a safe gap behind other cars', eyes: 'eyes on the road the whole drive',
+      speed: 'staying at or under the limit', braking: 'smooth braking' }[s.skill];
   }
   return {
     'check-lane': `shoulder checks on all ${s.total} lane changes`,
@@ -165,6 +199,8 @@ function wellSummary(s) {
     signal: `signals before all ${s.total} moves`,
     following: 'a safe gap behind other cars',
     eyes: 'eyes on the road the whole drive',
+    speed: 'staying at or under the limit',
+    braking: 'smooth braking',
   }[s.skill];
 }
 
@@ -179,6 +215,8 @@ export const G2_CHECKLIST = [
   { id: 'signals', label: 'Signals', skill: 'signal' },
   { id: 'following', label: 'Following distance', skill: 'following' },
   { id: 'eyes', label: 'Eyes on the road', skill: 'eyes' },
+  { id: 'speed', label: 'Speed limits', skill: 'speed' },
+  { id: 'braking', label: 'Smooth braking', skill: 'braking' },
   { id: 'intersections', label: 'Through intersections' },
   { id: 'curves', label: 'Curves' },
   { id: 'residential', label: 'Residential streets' },
@@ -191,7 +229,7 @@ export const G2_CHECKLIST = [
 // Readiness from the last 5 drives. Each measured skill scores its pass rate,
 // but only counts as fully trusted after 3 attempts (fewer attempts are scaled
 // down, so one lucky drive cannot show 100%).
-const CAPTURE_SKILLS = ['mirror', 'signal', 'following', 'eyes'];
+const CAPTURE_SKILLS = ['mirror', 'signal', 'following', 'eyes', 'speed', 'braking'];
 
 export function readiness(drives) {
   const recent = [...drives].sort((a, b) => b.createdAt - a.createdAt).slice(0, 5);

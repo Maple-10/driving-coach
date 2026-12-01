@@ -19,6 +19,7 @@ import { laneChangesFromOffsets, laneKeeping } from './lanes.js';
 import { turnsFromGyro, laneChangesFromGyro, gyroSignFromGps, stillness } from './imu.js';
 import { signalBetween, faintSignalBetween } from './signal.js';
 import { followingEpisodes, gapSec } from './headway.js';
+import { withLimits, speedingEpisodes, harshEvents } from './gps.js';
 
 export const FUSE = {
   shoulderBefore: 5, shoulderAfter: 1,   // shoulder check: 5 s before to 1 s after the steer starts
@@ -182,16 +183,22 @@ export function fuseFollowing(road, gps) {
 }
 
 // Everything, in one call. This is what coach.js uses.
-export function fuseDrive({ road = [], driver = null, gps = null, imu = null, signal = null }) {
+// speedTiles: speed-limit map tiles for the drive's area (gps.loadSpeedTiles), optional.
+export function fuseDrive({ road = [], driver = null, gps = null, imu = null, signal = null, speedTiles = null }) {
   const moving = movingFn(gps);
   const { maneuvers, gyroSign, gyroOk, lanes } = fuseManeuvers({ road, gps, imu });
   const gl = driver && driver.length ? analyseGlances(driver, { maneuvers, moving }) : { glances: [], side: { confidence: 'none', sign: 1 }, eyesOff: [] };
   const following = fuseFollowing(road, gps);
+  const limited = gps && speedTiles ? withLimits(gps, speedTiles) : null;
+  const speeding = limited ? speedingEpisodes(limited) : [];
+  const limitSec = limited ? limited.filter((g) => g.limit != null && g.speed != null).length : 0;
   const checked = maneuvers.map((m) => ({ ...m, ...checkManeuver(m, { driver, glances: gl.glances, side: gl.side, signal, base: gl.base }) }));
   return {
     maneuvers: checked,
     stops: fuseStops(road, gps, imu),
     following: following.episodes,
+    speeding,
+    harsh: gps ? harshEvents(gps) : [],
     eyesOff: gps ? gl.eyesOff : [],  // only judged when we know the car was moving
     glances: gl.glances,
     side: gl.side,
@@ -200,6 +207,7 @@ export function fuseDrive({ road = [], driver = null, gps = null, imu = null, si
       gps: !!(gps && gps.length),
       signalHeard: signal ? signal.reliable : null,
       followSec: Math.round(following.trackedSec),
+      limitSec,
       laneCoverage: lanes ? Math.round(lanes.coverage * 100) / 100 : 0,
       faceSeen: driver && driver.length ? Math.round(driver.filter((s) => s.yaw != null).length / driver.length * 100) / 100 : 0,
     },

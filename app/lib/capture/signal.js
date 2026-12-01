@@ -12,15 +12,15 @@ export const SIGNAL = {
   rate: 400,             // envelope frames per second (2.5 ms each)
   highpassHz: 1500,      // relay clicks are sharp and high; road and engine noise are low
   clickOverBg: 3,        // a click is this many times louder than the background
-  windowSec: 4,          // look at 4 s of sound at a time
+  windowSec: 4.5,        // look at 4.5 s of sound at a time
   hopSec: 0.5,
   minPeriod: 0.45,       // 0.45 to 1.05 s per flash = 57 to 133 flashes a minute
   maxPeriod: 1.05,
   tolSec: 0.01,          // clicks must repeat within 10 ms (relays keep near-perfect time)
   minRepeat: 0.6,        // share of clicks that repeat one period later
   minClicks: 5,          // clicks needed in a window
-  foldRun: 3,            // ...in this many windows in a row, at the same period
-  minFold: 7,           // folded click strength (in noise units) for a quiet signal
+  foldRun: 4,            // ...in this many windows in a row, at the same period
+  minFold: 8,           // folded click strength (in noise units) for a quiet signal
   minOnSec: 1.5,         // shorter "signals" are ignored
   mergeGapSec: 1.2,
   musicShare: 0.5,       // ticking for more than half the drive = music, not a signal
@@ -155,10 +155,10 @@ export function foldScore(env, from, to, o = SIGNAL) {
     for (let k = 0; k < periods; k++) {
       const c = Math.round(k * P + (peakBin + 0.5) * (P / bins));
       let m = 0;
-      for (let j = c - binFrames; j <= c + binFrames; j++) if (j >= 0 && j < n) m = Math.max(m, x[j]);
+      for (let j = c - 1; j <= c + 1; j++) if (j >= 0 && j < n) m = Math.max(m, x[j]);
       if (m > q75) present++;
     }
-    if (periods >= 3 && present / periods >= 0.6) best = { score, period: Math.round(p * 1000) / 1000 };
+    if (periods >= 4 && present / periods >= 0.75) best = { score, period: Math.round(p * 1000) / 1000 };
   }
   return best;
 }
