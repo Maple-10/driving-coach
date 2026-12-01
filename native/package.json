@@ -1,0 +1,19 @@
+{
+  "name": "dryv-native",
+  "private": true,
+  "description": "Dryv phone app: the web app in app/ wrapped with Capacitor, plus a two-camera recorder.",
+  "scripts": {
+    "web": "node scripts/copy-web.mjs",
+    "sync": "npm run web && cap sync",
+    "android": "npm run web && cap sync android && cap open android",
+    "ios": "npm run web && cap sync ios && cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.3.7",
+    "@capacitor/core": "8.3.7",
+    "@capacitor/ios": "8.3.7"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.3.7"
+  }
+}

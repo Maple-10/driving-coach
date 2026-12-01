@@ -7,8 +7,13 @@ let n = 0;
 const ev = (skill, ok, extra = {}) => ({ id: n++, t: n * 10, skill, ok, ...extra });
 const drive = (createdAt, events, extra = {}) => ({
   id: `d${createdAt}`, createdAt, status: 'done', durationSec: 1300,
-  report: { events: events.map((e, i) => ({ ...e, id: i })), fixes: events.some((e) => !e.ok) ? [{}] : [] }, ...extra,
+  report: { events: events.map((e, i) => ({ ...e, id: i })), fixes: events.some((e) => !e.ok) ? [{}] : [], counts: countsOf(events) }, ...extra,
 });
+function countsOf(events) {
+  const c = {};
+  for (const e of events) { const s = (c[e.skill] ||= { total: 0, missed: 0 }); s.total++; if (!e.ok) s.missed++; }
+  return c;
+}
 
 test('mock test: clean 20 minute drive passes', () => {
   const r = { events: [ev('check-turn', true), ev('stop', true), ev('check-lane', true)] };
@@ -111,4 +116,84 @@ test('drives near the test centre', () => {
   const c = { lat: 43.7, lng: -79.4 };
   const drives = [drive(1, [ev('stop', true, { lat: 43.71, lng: -79.4 })]), drive(2, [ev('stop', true, { lat: 44.5, lng: -79.4 })])];
   assert.equal(drivesNearCentre(drives, c), 1);
+});
+
+import { createTest, yawOf } from '../lib/shouldertest.js';
+import { todaysFocus, readyVerdict, fixedSpots, spotsFixedBy } from '../lib/practice.js';
+import { readiness } from '../lib/coach.js';
+
+test('shoulder-check test: settle, one side, centre, other side', () => {
+  const tt = createTest();
+  for (let i = 0; i < 8; i++) tt.feed(10 + (i % 2)); // phone off to one side: straight ahead reads ~10
+  assert.equal(tt.state.step, 'first');
+  tt.feed(25); assert.equal(tt.state.step, 'first'); // a small glance is not a check
+  tt.feed(45); assert.equal(tt.state.step, 'centre');
+  tt.feed(30); assert.equal(tt.state.step, 'centre');
+  tt.feed(12); assert.equal(tt.state.step, 'second');
+  tt.feed(50); assert.equal(tt.state.step, 'second'); // same side again doesn't count
+  tt.feed(11); tt.feed(-25); assert.equal(tt.state.step, 'done');
+});
+
+test('shoulder-check test: turning out of view counts, losing the face while looking ahead does not', () => {
+  const tt = createTest();
+  for (let i = 0; i < 8; i++) tt.feed(0);
+  tt.feed(null); assert.equal(tt.state.step, 'first');
+  tt.feed(18); tt.feed(null); assert.equal(tt.state.step, 'centre');
+});
+
+test('yaw is 0 facing the camera and grows as the nose moves to one edge', () => {
+  const lm = []; lm[1] = { x: 0.5 }; lm[234] = { x: 0.3 }; lm[454] = { x: 0.7 };
+  assert.equal(Math.round(yawOf(lm)), 0);
+  lm[1] = { x: 0.6 }; assert.equal(Math.round(yawOf(lm)), 45);
+  assert.equal(yawOf([]), null);
+});
+
+test('a trouble spot becomes fixed after two right in a row, and the fixing drive is known', () => {
+  const c = { lat: 43.7, lng: -79.4 };
+  const a = drive(1, [ev('stop', false, c)]), b = drive(2, [ev('stop', false, c)]);
+  const d3 = drive(3, [ev('stop', true, c)]), d4 = drive(4, [ev('stop', true, c)]);
+  assert.equal(troubleSpots([a, b, d3]).length, 1);
+  assert.equal(fixedSpots([a, b, d3]).length, 0);
+  assert.equal(troubleSpots([a, b, d3, d4]).length, 0);
+  assert.equal(fixedSpots([a, b, d3, d4]).length, 1);
+  assert.equal(spotsFixedBy(d4, [a, b, d3, d4]).length, 1);
+  assert.equal(spotsFixedBy(d3, [a, b, d3, d4]).length, 0);
+  // a miss after being fixed makes it trouble again
+  const d5 = drive(5, [ev('stop', false, c)]);
+  assert.equal(troubleSpots([a, b, d3, d4, d5]).length, 1);
+});
+
+test("today's focus: trouble corner first, then weakest skill, then a mock if the test is near", () => {
+  const c = { lat: 43.7, lng: -79.4 };
+  const spotty = [drive(1, [ev('stop', false, c)]), drive(2, [ev('stop', false, c), ev('check-turn', false)])];
+  assert.deepEqual(todaysFocus(spotty, readiness(spotty)), { kind: 'spot', skill: 'stop', spots: 1 });
+  const weak = [drive(1, [ev('check-turn', false), ev('check-turn', true), ev('stop', true)])];
+  assert.equal(todaysFocus(weak, readiness(weak)).kind, 'skill');
+  assert.equal(todaysFocus(weak, readiness(weak)).skill, 'check-turn');
+  const clean = [drive(1, Array.from({ length: 4 }, () => ev('check-turn', true)).concat([ev('stop', true), ev('stop', true), ev('stop', true), ev('check-lane', true), ev('check-lane', true), ev('check-lane', true)]))];
+  assert.deepEqual(todaysFocus(clean, readiness(clean), { daysToTest: 10 }), { kind: 'mock' });
+  assert.equal(todaysFocus(clean, readiness(clean), { daysToTest: 60 }), null);
+  assert.equal(todaysFocus([], readiness([])), null);
+});
+
+test('ready verdict needs every line: readiness, 2 mock passes in a row, no trouble spots, every skill marked Ready', () => {
+  const full = () => [...Array(3)].flatMap(() => [ev('check-turn', true), ev('check-lane', true), ev('stop', true)]);
+  const m = (t, events) => drive(t, events, { mode: 'mock' });
+  const ok = [m(1, full()), m(2, full())];
+  const v = readyVerdict(ok, readiness(ok));
+  assert.equal(v.ready, true, JSON.stringify(v.items));
+  const one = [m(1, full())];
+  assert.equal(readyVerdict(one, readiness(one)).items.find((i) => i.key === 'mocks').ok, false);
+  assert.equal(readyVerdict([], readiness([])).ready, false);
+  // 85%+ overall is not enough while one skill still says "Practise".
+  const weak = { ...readiness(ok), percent: 90 };
+  weak.items = weak.items.map((i) => (i.skill === 'stop' ? { ...i, status: 'practise' } : i));
+  const w = readyVerdict(ok, weak);
+  assert.equal(w.ready, false);
+  assert.deepEqual(w.items.find((i) => i.key === 'skills'), { key: 'skills', ok: false, value: 1 });
+  // Skills the coach couldn't measure on these drives don't block a yes.
+  const older = readiness(ok);
+  older.items = [...older.items, { skill: 'signal', status: 'not-checked' }];
+  assert.equal(readyVerdict(ok, older).ready, true);
+  assert.equal(todaysFocus(ok, older, { daysToTest: 60 }), null);
 });
