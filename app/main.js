@@ -7,6 +7,7 @@ import { transition, setDirection, wireTilt, wirePresses, slab } from './lib/mot
 import { brandHTML, dialSVG } from './lib/brand.js';
 import { startLeaves } from './lib/leaves.js';
 import { t, setLang, pickLang, LANGS, lang } from './lib/i18n.js';
+import { isNativeApp } from './lib/native.js';
 import { MOCK, mockVerdict, skillStreaks, BADGES, earnedBadges, newBadgesFor, troubleSpots, drivesNearCentre, daysUntil, mapsLink } from './lib/practice.js';
 
 const $app = document.getElementById('app');
@@ -166,11 +167,13 @@ screens.signin = async () => {
         <h1>${mode === 'in' ? t('Sign in') : t('Create your account')}</h1>
         <p class="muted">${t('Your account keeps your scores and G2 progress safe if you change phones.')}</p>
       </div>
+      ${isNativeApp() ? '' : `
       <button class="secondary full" id="google">
         <svg viewBox="0 0 24 24"><path fill="#4285F4" d="M22.5 12.2c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 0 1-2.2 3.3v2.7h3.6c2-1.9 3.2-4.7 3.2-8z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.8c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.8A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.8 14.1a6.6 6.6 0 0 1 0-4.2V7.1H2.1a11 11 0 0 0 0 9.8z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.6l3.2-3.2A11 11 0 0 0 2.1 7.1l3.7 2.8C6.7 7.3 9.1 5.4 12 5.4z"/></svg>
         ${t('Continue with Google')}
       </button>
       <div class="divider">${t('or with email')}</div>
+      `}
       <form class="stack" id="form">
         <label class="field">${t('Email')}<input type="email" id="email" autocomplete="email" required></label>
         <label class="field">${t('Password')}<input type="password" id="pw" autocomplete="${mode === 'in' ? 'current-password' : 'new-password'}" minlength="6" required></label>
@@ -182,7 +185,7 @@ screens.signin = async () => {
         ${mode === 'in' ? `<button class="ghost" id="forgot">${t('Forgot password')}</button>` : ''}
       </div>
     `);
-    root.querySelector('#google').onclick = async () => {
+    if (root.querySelector('#google')) root.querySelector('#google').onclick = async () => {
       try { await cloud.signInGoogle(); } catch (e) { draw(t(cloud.friendlyAuthError(e))); }
     };
     root.querySelector('#switch').onclick = () => { mode = mode === 'in' ? 'up' : 'in'; draw(); };
@@ -325,7 +328,7 @@ screens.setup = async (mode = 'practice') => {
     // iPhones only share motion data after a tap, and the microphone (for the
     // turn-signal tick) is asked for now, while parked, not mid-drive
     await askMotionPermission();
-    try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((tr) => tr.stop()); } catch { /* fine: signals just won't be checked */ }
+    if (!cams?.native) try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((tr) => tr.stop()); } catch { /* fine: signals just won't be checked */ }
     window.__handoffCams = cams; go(`#/recording/${mock ? 'mock' : 'practice'}`);
   };
 };
@@ -363,8 +366,8 @@ screens.recording = async (mode = 'practice') => {
     if (stopped) return; stopped = true;
     clearInterval(tick);
     root.querySelector('#end span:last-child').textContent = t('Saving…');
-    const { videos, gps, imu, signal, durationSec } = await recorder.stop();
-    const drive = { id, createdAt: Date.now() - durationSec * 1000, durationSec, source: 'recorded', mode: mock ? 'mock' : 'practice', status: 'analysing', gps, imu, signal, offset: 0, hasDriverVideo: !!videos.driver };
+    const { videos, gps, imu, signal, durationSec, offset } = await recorder.stop();
+    const drive = { id, createdAt: Date.now() - durationSec * 1000, durationSec, source: videos.native ? 'app' : 'recorded', mode: mock ? 'mock' : 'practice', status: 'analysing', gps, imu, signal, offset, hasDriverVideo: !!videos.driver };
     await local.putVideos(id, videos);
     await saveDrive(drive);
     await local.clearChunks(id);
@@ -446,14 +449,17 @@ screens.analyse = async (id) => {
     drive.samples = { road: samples.road, driver: samples.driver, manual: [], engine: samples.engine };
     drive.durationSec = drive.durationSec || samples.durationSec;
     // uploaded drives: listen for the turn signal in the videos' own sound
-    if (!drive.signal && drive.source === 'upload') {
+    // and drives from the phone app, which records the sound in its own file
+    if (!drive.signal && (drive.source === 'upload' || videos.native)) {
       const { signalFromVideoFile } = await import('./lib/capture/signal.js');
-      drive.signal = await signalFromVideoFile(videos.driver || videos.road);
+      const file = videos.native ? videos.audio : videos.driver || videos.road;
+      try { drive.signal = file && await signalFromVideoFile(typeof file === 'string' ? await (await fetch(file)).blob() : file); } catch { drive.signal = null; }
     }
     let speedTiles = null;
     if (drive.gps?.length) {
       const { loadSpeedTiles } = await import('./lib/capture/gps.js');
-      speedTiles = await loadSpeedTiles(drive.gps);
+      // the phone app has no copy of the tiles: fetch them from Dryv's site
+      speedTiles = await loadSpeedTiles(drive.gps, ...(isNativeApp() ? ['https://dryv.ca/speed/'] : []));
     }
     drive.report = buildReport({ ...drive.samples, engine: samples.engine, gps: drive.gps, imu: drive.imu, signal: drive.signal, speedTiles }, { durationSec: drive.durationSec });
     drive.status = 'done';

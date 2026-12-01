@@ -1,0 +1,12 @@
+{
+  "appId": "ca.dryv.app",
+  "appName": "Dryv",
+  "webDir": "www",
+  "backgroundColor": "#0b1020",
+  "android": {
+    "allowMixedContent": false
+  },
+  "ios": {
+    "contentInset": "never"
+  }
+}

@@ -65,7 +65,7 @@ export function openVideo(video, blob) {
       };
       video.currentTime = 1e7;
     };
-    video.src = URL.createObjectURL(blob);
+    video.src = typeof blob === 'string' ? blob : URL.createObjectURL(blob);
   });
 }
 

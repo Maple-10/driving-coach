@@ -5,6 +5,7 @@
 import { local } from './store.js';
 import { recordMotion } from './capture/imu.js';
 import { listenForSignal } from './capture/signal.js';
+import { isNativeApp, openNativeCameras } from './native.js';
 
 const CHUNK_MS = 4000;
 
@@ -26,6 +27,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // Open the cameras. Returns { road, driver } streams; driver is null when the
 // phone can only use one camera at a time (many phones, and all iPhones in a browser).
 export async function openCameras() {
+  // the Dryv phone app records both cameras natively, on iPhones too
+  if (isNativeApp()) return openNativeCameras();
   if (!navigator.mediaDevices?.getUserMedia) throw new Error('This browser cannot use the camera. Try Chrome or Safari.');
   const road = await camera({ ideal: 'environment' }, 1280, 720);
   let driver = null;
@@ -44,6 +47,7 @@ export async function openCameras() {
 }
 
 export function closeCameras(cams) {
+  if (cams?.native) { cams.close(); return; }
   for (const s of [cams?.road, cams?.driver]) s?.getTracks().forEach((t) => t.stop());
 }
 
@@ -68,14 +72,21 @@ export class DriveRecorder {
       mr.start(CHUNK_MS);
       this.recorders.push(mr);
     };
-    this.startedAt = performance.now();
-    add('road', this.cams.road, 2_000_000);
-    add('driver', this.cams.driver, 600_000);
+    if (this.cams.native) {
+      // the phone app writes the video files itself; its road file has the sound,
+      // so the turn signal is found from that file after the drive
+      await (await import('./native.js')).dualCamera().startRecording();
+      this.startedAt = performance.now();
+    } else {
+      this.startedAt = performance.now();
+      add('road', this.cams.road, 2_000_000);
+      add('driver', this.cams.driver, 600_000);
+    }
     this.startGps();
     // motion sensors (turns, lane changes) and the turn-signal listener. Both
     // are optional: the drive still works without them.
     this.motion = recordMotion(() => this.elapsed());
-    try { this.signal = await listenForSignal(); } catch { this.signal = null; }
+    if (!this.cams.native) try { this.signal = await listenForSignal(); } catch { this.signal = null; }
     await this.keepAwake();
     document.addEventListener('visibilitychange', this.onVis = () => { if (document.visibilityState === 'visible') this.keepAwake(); });
   }
@@ -100,12 +111,18 @@ export class DriveRecorder {
     try { this.wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* not supported */ }
   }
 
-  // Stop everything and return { videos: {road, driver}, gps, imu, signal, durationSec }.
+  // Stop everything and return { videos: {road, driver}, gps, imu, signal, durationSec, offset }.
+  // offset: seconds the driver video started after the road video.
   async stop() {
     const durationSec = this.elapsed();
     const imu = this.motion ? this.motion.stop() : [];
     let signal = null;
     try { signal = this.signal ? await this.signal.stop() : null; } catch { signal = null; }
+    let nativeFiles = null;
+    if (this.cams.native) {
+      const { dualCamera } = await import('./native.js');
+      nativeFiles = await dualCamera().stopRecording();
+    }
     await Promise.all(this.recorders.map((mr) => new Promise((resolve) => {
       if (mr.state === 'inactive') return resolve();
       mr.addEventListener('stop', () => setTimeout(resolve, 50), { once: true });
@@ -116,7 +133,11 @@ export class DriveRecorder {
     try { await this.wakeLock?.release(); } catch { /* ignore */ }
     document.removeEventListener('visibilitychange', this.onVis);
     closeCameras(this.cams);
+    if (nativeFiles) {
+      const { road, driver = null, audio = null, driverOffsetSec = 0 } = nativeFiles;
+      return { videos: { native: true, road, driver, audio }, gps: this.gps, imu, signal, durationSec, offset: driverOffsetSec || 0 };
+    }
     const videos = await local.takeChunks(this.rec);
-    return { videos, gps: this.gps, imu, signal, durationSec };
+    return { videos, gps: this.gps, imu, signal, durationSec, offset: 0 };
   }
 }
