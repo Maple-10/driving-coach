@@ -9,7 +9,7 @@ import {
 // as a serious error on the Ontario test.
 export const PENALTY = { 'check-lane': 6, 'check-turn': 6, stop: 10 };
 
-const SKILL_COPY = {
+export const SKILL_COPY = {
   'check-lane': {
     title: 'Shoulder check before lane changes',
     tip: 'Mirror, signal, then a quick look over your shoulder before you steer.',

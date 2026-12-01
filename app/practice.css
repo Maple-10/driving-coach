@@ -46,3 +46,5 @@ a.soft.btn { min-height: 40px; padding: 0 14px; font-size: 14px; font-weight: 70
 @media (max-width: 360px) { .badges { grid-template-columns: repeat(2, 1fr); } }
 .watch-sm { min-height: 40px; padding: 0 14px; font-size: 14px; gap: 6px; }
 .watch-sm svg { width: 16px; height: 16px; }
+.lang-select { font: inherit; font-weight: 600; color: var(--ink); background: var(--card); border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; min-height: 48px; width: 100%; }
+.lang-select.compact { width: auto; min-height: 40px; padding: 6px 10px; font-size: 15px; border-radius: 999px; }

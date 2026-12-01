@@ -6,7 +6,7 @@ import { buildReport, readiness, readinessLine } from './lib/coach.js';
 import { transition, setDirection, wireTilt, wirePresses, slab } from './lib/motion.js';
 import { brandHTML, dialSVG } from './lib/brand.js';
 import { startLeaves } from './lib/leaves.js';
-import { t, setLang, pickLang, LANGS, lang, locale } from './lib/i18n.js';
+import { t, setLang, pickLang, LANGS, lang } from './lib/i18n.js';
 import { MOCK, mockVerdict, skillStreaks, BADGES, earnedBadges, newBadgesFor, troubleSpots, drivesNearCentre, daysUntil, mapsLink } from './lib/practice.js';
 
 const $app = document.getElementById('app');
@@ -36,17 +36,21 @@ const fmtClock = (t) => {
   const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
 };
+// Day and month names come from our own translations: some phones' browsers
+// don't carry date names for every language (Punjabi often falls back to English).
+const weekday = (d) => [t('Sunday'), t('Monday'), t('Tuesday'), t('Wednesday'), t('Thursday'), t('Friday'), t('Saturday')][d.getDay()];
+const monthShort = (d) => [t('Jan'), t('Feb'), t('Mar'), t('Apr'), t('May'), t('Jun'), t('Jul'), t('Aug'), t('Sep'), t('Oct'), t('Nov'), t('Dec')][d.getMonth()];
 const dayName = (ms) => {
   const d = new Date(ms), now = new Date();
   const days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 864e5);
   if (days === 0) return t('Today');
   if (days === 1) return t('Yesterday');
-  if (days < 7) return d.toLocaleDateString(locale(), { weekday: 'long' });
-  return d.toLocaleDateString(locale(), { month: 'short', day: 'numeric' });
+  if (days < 7) return weekday(d);
+  return t('{month} {day}', { month: monthShort(d), day: d.getDate() });
 };
 const partOfDay = () => {
   const h = new Date().getHours();
-  const day = new Date().toLocaleDateString(locale(), { weekday: 'long' });
+  const day = weekday(new Date());
   return h < 12 ? t('{day} morning', { day }) : h < 17 ? t('{day} afternoon', { day }) : t('{day} evening', { day });
 };
 const driveMeta = (d) => [dayName(d.createdAt), d.durationSec ? t('{n} min', { n: Math.max(1, Math.round(d.durationSec / 60)) }) : null, d.report?.km ? t('{n} km', { n: d.report.km }) : null].filter(Boolean).join(' · ');
@@ -105,10 +109,20 @@ function leave() { cleanup.forEach((fn) => { try { fn(); } catch (e) { console.w
 
 // --- theme ----------------------------------------------------------------------
 async function applyTheme() {
-  const t = (await local.get('theme')) || 'dark'; // Midnight is the brand default
-  if (t === 'auto') document.documentElement.removeAttribute('data-theme');
-  else document.documentElement.setAttribute('data-theme', t);
-  return t;
+  const theme = (await local.get('theme')) || 'dark'; // Midnight is the brand default
+  if (theme === 'auto') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', theme);
+  return theme;
+}
+
+// --- language ---------------------------------------------------------------------
+const langSelect = (cls = '') => `<select class="lang-select ${cls}" aria-label="${t('Language')}">${LANGS.map((l) => `<option value="${l.code}" ${l.code === lang().code ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>`;
+function wireLangSelect(root, redraw) {
+  root.querySelector('.lang-select')?.addEventListener('change', async (e) => {
+    await local.set('lang', e.target.value);
+    await setLang(e.target.value);
+    redraw();
+  });
 }
 
 // --- screens --------------------------------------------------------------------
@@ -116,7 +130,7 @@ const screens = {};
 
 screens.welcome = async () => {
   const root = render(`
-    ${brandHTML()}
+    <div class="top">${brandHTML()}${langSelect('compact')}</div>
     <div class="stack" style="gap:10px;margin-top:8px">
       <h1>${t('Pass your G2 with fewer surprises.')}</h1>
       <p class="muted">${t('Your phone watches the road and you, then shows the few things that matter most for the Ontario road test.')}</p>
@@ -133,6 +147,7 @@ screens.welcome = async () => {
     <div class="spacer"></div>
     <button class="primary full" id="go" disabled>${t('Continue')}</button>
   `);
+  wireLangSelect(root, () => { leave(); screens.welcome(); });
   const agree = root.querySelector('#agree'), btn = root.querySelector('#go');
   agree.onchange = () => { btn.disabled = !agree.checked; };
   btn.onclick = async () => {
@@ -639,30 +654,36 @@ screens.settings = async () => {
   let est = null;
   try { est = await navigator.storage?.estimate?.(); } catch { /* ignore */ }
   const root = render(`
-    ${topBar('#/', 'Settings')}
+    ${topBar('#/', t('Settings'))}
     <div class="card stack">
-      <h3>Account</h3>
+      <h3>${t('Account')}</h3>
       ${cloud.cloudEnabled
-        ? (u ? `<p class="muted">Signed in as ${esc(u.email || u.displayName || 'you')}</p><button class="secondary" id="out">Sign out</button>`
-             : '<button class="primary" data-go="#/signin">Sign in</button>')
-        : '<p class="muted">This version keeps everything on this phone. Accounts turn on once the app is connected to Google Cloud.</p>'}
+        ? (u ? `<p class="muted">${t('Signed in as {name}', { name: esc(u.email || u.displayName || t('you')) })}</p><button class="secondary" id="out">${t('Sign out')}</button>`
+             : `<button class="primary" data-go="#/signin">${t('Sign in')}</button>`)
+        : `<p class="muted">${t('This version keeps everything on this phone. Accounts turn on once the app is connected to Google Cloud.')}</p>`}
     </div>
     <div class="card stack">
-      <h3>Look</h3>
-      <div class="seg" role="group" aria-label="Theme">
-        ${['auto', 'light', 'dark'].map((t) => `<button data-theme-btn="${t}" aria-pressed="${t === theme}">${{ auto: 'Match phone', light: 'Light', dark: 'Midnight' }[t]}</button>`).join('')}
+      <h3>${t('Language')}</h3>
+      ${langSelect()}
+      <p class="muted small">${t('Coaching tips and the supervising driver brief use this language too.')}</p>
+    </div>
+    <div class="card stack">
+      <h3>${t('Look')}</h3>
+      <div class="seg" role="group" aria-label="${t('Theme')}">
+        ${['auto', 'light', 'dark'].map((k) => `<button data-theme-btn="${k}" aria-pressed="${k === theme}">${{ auto: t('Match phone'), light: t('Light'), dark: t('Midnight') }[k]}</button>`).join('')}
       </div>
     </div>
     <div class="card stack">
-      <h3>Privacy</h3>
-      <p class="muted small">Drive videos stay on this phone${est ? ` (using about ${Math.round((est.usage || 0) / 1e6)} MB)` : ''}. Your scores, mistakes and the drive's measurements (speed, head angle, no pictures) are saved to your account so your progress follows you.</p>
+      <h3>${t('Privacy')}</h3>
+      <p class="muted small">${est ? t("Drive videos stay on this phone (using about {n} MB). Your scores, mistakes and the drive's measurements (speed, head angle, no pictures) are saved to your account so your progress follows you.", { n: Math.round((est.usage || 0) / 1e6) }) : t("Drive videos stay on this phone. Your scores, mistakes and the drive's measurements (speed, head angle, no pictures) are saved to your account so your progress follows you.")}</p>
     </div>
     <div class="card stack">
-      <h3>For testing</h3>
-      <a class="ghost" href="./lab/">Open the camera test lab</a>
+      <h3>${t('For testing')}</h3>
+      <a class="ghost" href="./lab/">${t('Open the camera test lab')}</a>
     </div>
   `);
   wireCommon(root);
+  wireLangSelect(root, () => { leave(); screens.settings(); });
   root.querySelectorAll('[data-theme-btn]').forEach((b) => b.onclick = async () => { await local.set('theme', b.dataset.themeBtn); screens.settings(); });
   root.querySelector('#out')?.addEventListener('click', async () => { await cloud.signOutUser(); go('#/signin'); });
 };
@@ -723,7 +744,7 @@ function scoreChip(d, named = false) {
 
 const skillShort = (k) => ({ 'check-turn': t('Shoulder check on a turn'), 'check-lane': t('Shoulder check on a lane change'), stop: t('Full stop at a stop sign') }[k]);
 const verdictWord = (v) => ({ pass: t('Pass'), fail: t('Fail'), incomplete: t('Not enough to grade') }[v]);
-const marksText = (n) => (n === 1 ? t('1 mark') : t('{n} marks', { n }));
+const marksText = (n) => (n === 0 ? t('No marks') : n === 1 ? t('1 mark') : t('{n} marks', { n }));
 
 function mockCard(v, drive, canWatch) {
   const head = verdictWord(v.result);
@@ -819,7 +840,7 @@ screens.progress = async () => {
     ${topBar('#/', t('Progress'))}
     <div class="card stack" id="testCard">
       <div class="row"><span class="ic-soft">${I.flag}</span><div class="grow"><h3>${esc(tl || t('Your G2 test'))}</h3>
-        <p class="muted small">${test.centre ? esc(test.centre) : t('Add your test date and DriveTest centre.')}${test.lat != null ? ` · ${near === 1 ? t('1 drive within 5 km') : t('{n} drives within 5 km', { n: near })}` : ''}</p></div>
+        <p class="muted small">${test.centre ? `<bdi>${esc(test.centre)}</bdi>` : t('Add your test date and DriveTest centre.')}${test.lat != null ? ` · ${near === 1 ? t('1 drive within 5 km') : t('{n} drives within 5 km', { n: near })}` : ''}</p></div>
         <button class="secondary small-btn" id="editTest">${test.date || test.centre ? t('Edit') : t('Add')}</button></div>
       <form class="stack" id="testForm" hidden>
         <label class="field">${t('Test date')}<input type="date" id="tDate" value="${esc(test.date || '')}"></label>
@@ -914,6 +935,7 @@ async function route() {
 
 async function boot() {
   await applyTheme();
+  try { await setLang(pickLang(await local.get('lang'), navigator.languages || [navigator.language])); } catch (e) { console.error('Language failed to load', e); }
   const canvas = document.getElementById('leaves');
   if (canvas) leaves = startLeaves(canvas);
   if (cloud.cloudEnabled) {
