@@ -108,12 +108,23 @@ function onLeave(fn) { cleanup.push(fn); }
 function leave() { cleanup.forEach((fn) => { try { fn(); } catch (e) { console.warn(e); } }); cleanup = []; }
 
 // --- theme ----------------------------------------------------------------------
+let currentTheme = 'dark';
 async function applyTheme() {
   const theme = (await local.get('theme')) || 'dark'; // Midnight is the brand default
+  currentTheme = theme;
   if (theme === 'auto') document.documentElement.removeAttribute('data-theme');
   else document.documentElement.setAttribute('data-theme', theme);
   return theme;
 }
+
+// --- legal pages (privacy.html, terms.html, safety.html) ---------------------------
+// Plain pages outside the app, so app stores and visitors can read them too.
+// They get the app's language and theme so they look and read the same.
+const legalHref = (page) => `${page}.html?lang=${encodeURIComponent(lang().code)}&theme=${encodeURIComponent(currentTheme)}`;
+const agreeLine = () => `<p class="muted small center legal-line">${t('By continuing, you agree to the {terms} and {privacy}.', {
+  terms: `<a href="${legalHref('terms')}">${t('Terms of Use')}</a>`,
+  privacy: `<a href="${legalHref('privacy')}">${t('Privacy Policy')}</a>`,
+})}</p>`;
 
 // --- language ---------------------------------------------------------------------
 const langSelect = (cls = '') => `<select class="lang-select ${cls}" aria-label="${t('Language')}">${LANGS.map((l) => `<option value="${l.code}" ${l.code === lang().code ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>`;
@@ -138,7 +149,7 @@ screens.welcome = async () => {
     <div class="card steps">
       <div class="step"><span class="ic">${I.phone}</span><div><h3>${t('Mount your phone')}</h3><p class="muted small">${t('On the dash or windshield, facing forward, before you start the car. Never hold it while driving.')}</p></div></div>
       <div class="step"><span class="ic">${I.eye}</span><div><h3>${t('Both cameras record')}</h3><p class="muted small">${t('The back camera films the road, the front camera films you to see your shoulder checks. GPS measures your speed.')}</p></div></div>
-      <div class="step"><span class="ic">${I.lock}</span><div><h3>${t('Videos stay on your phone')}</h3><p class="muted small">${t('Only your scores and progress are saved to your account. You can delete any drive.')}</p></div></div>
+      <div class="step"><span class="ic">${I.lock}</span><div><h3>${t('Videos stay on your phone')}</h3><p class="muted small">${t("Your account saves your scores and each drive's measurements, like speed and route. No pictures. You can delete any drive.")}</p></div></div>
     </div>
     <label class="consent card">
       <input type="checkbox" id="agree">
@@ -146,6 +157,7 @@ screens.welcome = async () => {
     </label>
     <div class="spacer"></div>
     <button class="primary full" id="go" disabled>${t('Continue')}</button>
+    ${agreeLine()}
   `);
   wireLangSelect(root, () => { leave(); screens.welcome(); });
   const agree = root.querySelector('#agree'), btn = root.querySelector('#go');
@@ -181,6 +193,7 @@ screens.signin = async () => {
         <button class="ghost" id="switch">${mode === 'in' ? t('New here? Create an account') : t('Have an account? Sign in')}</button>
         ${mode === 'in' ? `<button class="ghost" id="forgot">${t('Forgot password')}</button>` : ''}
       </div>
+      ${agreeLine()}
     `);
     root.querySelector('#google').onclick = async () => {
       try { await cloud.signInGoogle(); } catch (e) { draw(t(cloud.friendlyAuthError(e))); }
@@ -658,7 +671,7 @@ screens.settings = async () => {
     <div class="card stack">
       <h3>${t('Account')}</h3>
       ${cloud.cloudEnabled
-        ? (u ? `<p class="muted">${t('Signed in as {name}', { name: esc(u.email || u.displayName || t('you')) })}</p><button class="secondary" id="out">${t('Sign out')}</button>`
+        ? (u ? `<p class="muted">${t('Signed in as {name}', { name: esc(u.email || u.displayName || t('you')) })}</p><button class="secondary" id="out">${t('Sign out')}</button><button class="ghost danger" id="delAccount">${t('Delete account')}</button>`
              : `<button class="primary" data-go="#/signin">${t('Sign in')}</button>`)
         : `<p class="muted">${t('This version keeps everything on this phone. Accounts turn on once the app is connected to Google Cloud.')}</p>`}
     </div>
@@ -675,7 +688,13 @@ screens.settings = async () => {
     </div>
     <div class="card stack">
       <h3>${t('Privacy')}</h3>
-      <p class="muted small">${est ? t("Drive videos stay on this phone (using about {n} MB). Your scores, mistakes and the drive's measurements (speed, head angle, no pictures) are saved to your account so your progress follows you.", { n: Math.round((est.usage || 0) / 1e6) }) : t("Drive videos stay on this phone. Your scores, mistakes and the drive's measurements (speed, head angle, no pictures) are saved to your account so your progress follows you.")}</p>
+      <p class="muted small">${est ? t("Drive videos stay on this phone (using about {n} MB). Your scores, mistakes and the drive's measurements (speed, route, head angle, no pictures) are saved to your account so your progress follows you.", { n: Math.round((est.usage || 0) / 1e6) }) : t("Drive videos stay on this phone. Your scores, mistakes and the drive's measurements (speed, route, head angle, no pictures) are saved to your account so your progress follows you.")}</p>
+    </div>
+    <div class="card stack">
+      <h3>${t('Legal')}</h3>
+      <a class="ghost" href="${legalHref('privacy')}">${t('Privacy Policy')}</a>
+      <a class="ghost" href="${legalHref('terms')}">${t('Terms of Use')}</a>
+      <a class="ghost" href="${legalHref('safety')}">${t('Driving safety')}</a>
     </div>
     <div class="card stack">
       <h3>${t('For testing')}</h3>
@@ -686,7 +705,39 @@ screens.settings = async () => {
   wireLangSelect(root, () => { leave(); screens.settings(); });
   root.querySelectorAll('[data-theme-btn]').forEach((b) => b.onclick = async () => { await local.set('theme', b.dataset.themeBtn); screens.settings(); });
   root.querySelector('#out')?.addEventListener('click', async () => { await cloud.signOutUser(); go('#/signin'); });
+  root.querySelector('#delAccount')?.addEventListener('click', deleteAccountFlow);
 };
+
+// Deletes the account and everything synced to it. Firebase needs a recent
+// sign-in for this, so check that before deleting anything.
+async function deleteAccountFlow() {
+  const u = cloud.user();
+  if (!u) return;
+  if (!confirm(t("Delete your account and all the drive results saved to it? This can't be undone."))) return;
+  if (!cloud.signedInRecently()) {
+    alert(t('For your security, sign in again, then go to Settings and tap Delete account.'));
+    await cloud.signOutUser();
+    return go('#/signin');
+  }
+  const uid = u.uid;
+  const alsoPhone = confirm(t('Also delete the drives and videos on this phone? Tap Cancel to keep them on this phone.'));
+  try {
+    await cloud.deleteAccount();
+  } catch (e) {
+    console.error(e);
+    if (String(e?.code || '').includes('requires-recent-login')) {
+      alert(t('For your security, sign in again, then go to Settings and tap Delete account.'));
+      try { await cloud.signOutUser(); } catch { /* already out */ }
+      return go('#/signin');
+    }
+    return toast(t("Couldn't delete your account. Check your connection and try again."));
+  }
+  if (alsoPhone) {
+    for (const d of await local.listDrives()) if (d.owner === uid) await local.deleteDrive(d.id);
+  }
+  toast(t('Your account was deleted.'));
+  go('#/signin');
+}
 
 // --- coaching text, in the chosen language ---------------------------------------
 // Reports are saved in English; these rebuild the words from the numbers so a
@@ -824,7 +875,7 @@ function supervisorBrief(done, test) {
   if (fix) watch.push(fix.total ? t('{skill} (missed {m} of {n} on the last drive)', { skill: t(fix.title), m: fix.missed, n: fix.total }) : t(fix.title));
   for (const s of spots.slice(0, 2)) watch.push(t('{skill} at this spot, missed {m} of {n} times: {link}', { skill: skillShort(s.skill), m: s.missed, n: s.total, link: mapsLink(s) }));
   if (watch.length) { lines.push('', t('Please watch for on the next drive:')); watch.forEach((w, i) => lines.push(`${i + 1}. ${w}`)); }
-  lines.push('', t('Videos stay on my phone. Only scores are shared.'));
+  lines.push('', t('Videos stay on my phone and are never shared.'));
   return lines.join('\n');
 }
 

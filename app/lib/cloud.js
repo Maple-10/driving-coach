@@ -120,3 +120,32 @@ export async function removeDrive(id) {
   batch.delete(fb.doc(firestore, 'users', uid, 'drives', id));
   await batch.commit();
 }
+
+// --- account deletion -----------------------------------------------------------
+// Deletes every synced drive (and its pieces), then the sign-in account itself.
+// Firebase only lets an account be deleted soon after signing in, so check
+// first and stop before anything is deleted; the caller asks the person to
+// sign in again. Firebase allows about 5 minutes; we use 4.
+export const RECENT_MS = 4 * 60 * 1000;
+export function signedInRecently(u = currentUser) {
+  const at = Date.parse(u?.metadata?.lastSignInTime || '');
+  return Number.isFinite(at) && Date.now() - at < RECENT_MS;
+}
+export async function deleteAccount() {
+  if (!currentUser) return;
+  if (!signedInRecently()) throw Object.assign(new Error('Sign in again first'), { code: 'auth/requires-recent-login' });
+  const uid = currentUser.uid;
+  const refs = [];
+  const drives = await fb.getDocs(fb.collection(firestore, 'users', uid, 'drives'));
+  for (const d of drives.docs) {
+    const parts = await fb.getDocs(fb.collection(firestore, 'users', uid, 'drives', d.id, 'parts'));
+    parts.docs.forEach((p) => refs.push(p.ref));
+    refs.push(d.ref);
+  }
+  for (let i = 0; i < refs.length; i += 400) {
+    const batch = fb.writeBatch(firestore);
+    refs.slice(i, i + 400).forEach((r) => batch.delete(r));
+    await batch.commit();
+  }
+  await fb.deleteUser(currentUser);
+}

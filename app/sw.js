@@ -1,13 +1,14 @@
 // Offline support: the app and its models are kept on the phone after the
 // first visit, so it opens instantly and works with no signal.
 // Bump VERSION whenever app files change.
-const VERSION = 'v6';
+const VERSION = 'v7';
 const CORE = [
   './', './index.html', './styles.css', './main.js', './config.js', './manifest.webmanifest',
   './lib/analysis.js', './lib/coach.js', './lib/store.js', './lib/drives.js', './lib/cloud.js',
   './lib/engine.js', './lib/recorder.js', './lib/motion.js', './lib/brand.js', './lib/leaves.js', './lib/practice.js', './lib/i18n.js',
   './lib/i18n/fr.js', './lib/i18n/pa.js', './lib/i18n/zh.js', './lib/i18n/ar.js', './lib/i18n/es.js',
   './practice.css', './icons/icon.svg', './icons/icon-192.png',
+  './privacy.html', './terms.html', './safety.html', './legal.css', './legal.js',
 ];
 const HEAVY = [
   './vendor/vision_bundle.mjs', './vendor/wasm/vision_wasm_internal.js', './vendor/wasm/vision_wasm_internal.wasm',
@@ -35,8 +36,16 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   // Pages: try the network first so updates show up, fall back to the copy.
+  // The app itself is cached as './'; other pages (privacy, terms, safety) under
+  // their own address, so opening one never replaces the app's saved copy.
   if (e.request.mode === 'navigate') {
-    e.respondWith(fetch(e.request).then((r) => { caches.open(VERSION).then((c) => c.put('./', r.clone())); return r; }).catch(() => caches.match('./')));
+    const scope = new URL(self.registration.scope).pathname;
+    const isApp = url.pathname === scope || url.pathname === `${scope}index.html`;
+    const key = isApp ? './' : url.pathname;
+    e.respondWith(fetch(e.request).then((r) => {
+      if (r.ok) { const copy = r.clone(); caches.open(VERSION).then((c) => c.put(key, copy)); }
+      return r;
+    }).catch(async () => (await caches.match(key)) || (!isApp && await caches.match(`${url.pathname}.html`)) || caches.match('./')));
     return;
   }
   e.respondWith((async () => {
