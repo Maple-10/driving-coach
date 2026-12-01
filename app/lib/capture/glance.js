@@ -164,10 +164,30 @@ export function eyesOffRoad(labelled, moving = () => null, minSec = 2) {
 }
 
 // Everything above in one call.
-export function analyseGlances(driver, { maneuvers = [], moving = () => null } = {}, o = GLANCE) {
+// People turn their eyes the same way as their head. If, over a drive, the
+// eye reading runs opposite to the head, this phone/video reports eyes the
+// other way round, so flip it. Returns +1, -1, or 0 (not enough to tell:
+// then eyes are left out of the angle and only used as a "maybe looked" hint).
+export function eyeSign(driver) {
+  const pts = driver.filter((s) => s.yaw != null && s.eyeYaw != null);
+  if (pts.length < 20) return 0;
+  const hm = median(pts.map((s) => s.yaw)), em = median(pts.map((s) => s.eyeYaw));
+  let agree = 0, n = 0;
+  for (const s of pts) {
+    const dh = s.yaw - hm, de = s.eyeYaw - em;
+    if (Math.abs(dh) < 10 || Math.abs(de) < 3) continue;
+    n++; if (Math.sign(dh) === Math.sign(de)) agree++;
+  }
+  if (n < 10) return 0;
+  return agree / n >= 0.7 ? 1 : agree / n <= 0.3 ? -1 : 0;
+}
+
+export function analyseGlances(driver, { maneuvers = [], moving = () => null } = {}, o0 = GLANCE) {
+  const es = eyeSign(driver);
+  const o = { ...o0, eyeWeight: o0.eyeWeight * es };
   const base = baseline(driver, moving, o);
   const raw = findGlances(driver, base, o);
   const side = calibrateSide(raw, maneuvers, o);
   const glances = labelGlances(raw, side, o);
-  return { base, side, glances, eyesOff: eyesOffRoad(glances, moving) };
+  return { base, side, glances, eyesOff: eyesOffRoad(glances, moving), opts: o, eyeSign: es };
 }

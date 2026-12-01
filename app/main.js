@@ -320,7 +320,14 @@ screens.setup = async (mode = 'practice') => {
     err.textContent = e.name === 'NotAllowedError' ? t('Camera access was blocked. Allow the camera for this site in your browser settings, then try again.') : (e.message || t('Could not open the camera.'));
     set('#c-road', false, t('Road camera is off'));
   }
-  root.querySelector('#start').onclick = () => { window.__handoffCams = cams; go(`#/recording/${mock ? 'mock' : 'practice'}`); };
+  const { askMotionPermission } = await import('./lib/capture/imu.js');
+  root.querySelector('#start').onclick = async () => {
+    // iPhones only share motion data after a tap, and the microphone (for the
+    // turn-signal tick) is asked for now, while parked, not mid-drive
+    await askMotionPermission();
+    try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((tr) => tr.stop()); } catch { /* fine: signals just won't be checked */ }
+    window.__handoffCams = cams; go(`#/recording/${mock ? 'mock' : 'practice'}`);
+  };
 };
 
 screens.recording = async (mode = 'practice') => {
@@ -356,8 +363,8 @@ screens.recording = async (mode = 'practice') => {
     if (stopped) return; stopped = true;
     clearInterval(tick);
     root.querySelector('#end span:last-child').textContent = t('Saving…');
-    const { videos, gps, durationSec } = await recorder.stop();
-    const drive = { id, createdAt: Date.now() - durationSec * 1000, durationSec, source: 'recorded', mode: mock ? 'mock' : 'practice', status: 'analysing', gps, offset: 0, hasDriverVideo: !!videos.driver };
+    const { videos, gps, imu, signal, durationSec } = await recorder.stop();
+    const drive = { id, createdAt: Date.now() - durationSec * 1000, durationSec, source: 'recorded', mode: mock ? 'mock' : 'practice', status: 'analysing', gps, imu, signal, offset: 0, hasDriverVideo: !!videos.driver };
     await local.putVideos(id, videos);
     await saveDrive(drive);
     await local.clearChunks(id);
@@ -436,9 +443,19 @@ screens.analyse = async (id) => {
         root.querySelector('#msg').textContent = t('{done} of {total} watched', { done: fmtClock(done), total: fmtClock(total) });
       },
     });
-    drive.samples = { road: samples.road, driver: samples.driver, manual: [] };
+    drive.samples = { road: samples.road, driver: samples.driver, manual: [], engine: samples.engine };
     drive.durationSec = drive.durationSec || samples.durationSec;
-    drive.report = buildReport({ ...drive.samples, gps: drive.gps }, { durationSec: drive.durationSec });
+    // uploaded drives: listen for the turn signal in the videos' own sound
+    if (!drive.signal && drive.source === 'upload') {
+      const { signalFromVideoFile } = await import('./lib/capture/signal.js');
+      drive.signal = await signalFromVideoFile(videos.driver || videos.road);
+    }
+    let speedTiles = null;
+    if (drive.gps?.length) {
+      const { loadSpeedTiles } = await import('./lib/capture/gps.js');
+      speedTiles = await loadSpeedTiles(drive.gps);
+    }
+    drive.report = buildReport({ ...drive.samples, engine: samples.engine, gps: drive.gps, imu: drive.imu, signal: drive.signal, speedTiles }, { durationSec: drive.durationSec });
     drive.status = 'done';
     await saveDrive(drive);
     if (alive) go(`#/drive/${id}`);

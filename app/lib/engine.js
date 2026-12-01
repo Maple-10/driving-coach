@@ -3,10 +3,16 @@
 // Uses MediaPipe models bundled in /vendor and /models. Nothing is uploaded.
 
 import { FilesetResolver, FaceLandmarker, ObjectDetector } from '../vendor/vision_bundle.mjs';
-import { yawFromLandmarks, motionScore, horizontalShift } from './analysis.js';
+import { motionScore, horizontalShift } from './analysis.js';
+import { driverSample } from './capture/headpose.js';
+import { LaneTracker } from './capture/lanes.js';
+import { leadVehicle, distanceM } from './capture/headway.js';
 
-const SAMPLE_EVERY = 0.25; // seconds between analysed frames (4 per second)
-const SMALL_W = 160, SMALL_H = 90;
+const SAMPLE_EVERY = 0.25;  // road: seconds between analysed frames (4 per second)
+const DRIVER_EVERY = 0.125; // driver: 8 per second, so quick mirror glances aren't missed
+const SMALL_W = 160, SMALL_H = 90;   // picture motion and slide
+const LANE_W = 320, LANE_H = 180;    // lane lines need a little more detail
+const VEHICLES = ['car', 'truck', 'bus', 'motorcycle'];
 const BASE = new URL('../', import.meta.url);
 
 let models = null;
@@ -32,10 +38,12 @@ export async function loadModels() {
   const face = await FaceLandmarker.createFromOptions(fileset, {
     baseOptions: { modelAssetBuffer: await fetchModel('models/face_landmarker.task') },
     runningMode: 'VIDEO', numFaces: 1,
+    // head angle in 3D and eye direction, for mirror checks
+    outputFacialTransformationMatrixes: true, outputFaceBlendshapes: true,
   });
   const objects = await ObjectDetector.createFromOptions(fileset, {
     baseOptions: { modelAssetBuffer: await fetchModel('models/efficientdet_lite0.tflite') },
-    runningMode: 'VIDEO', scoreThreshold: 0.3, categoryAllowlist: ['stop sign'], maxResults: 3,
+    runningMode: 'VIDEO', scoreThreshold: 0.3, categoryAllowlist: ['stop sign', ...VEHICLES], maxResults: 8,
   });
   models = { face, objects };
   return models;
@@ -83,40 +91,55 @@ export async function watchDrive({ roadBlob, driverBlob, offset = 0, onProgress 
   const end = Math.min(roadDur, driverDur + offset);
 
   const canvas = document.createElement('canvas');
-  canvas.width = SMALL_W; canvas.height = SMALL_H;
+  canvas.width = LANE_W; canvas.height = LANE_H;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const lanes = new LaneTracker();
   let prevGrey = null;
   const road = [], driver = driverVideo ? [] : null;
+  const greyOf = (px, n) => { const g = new Float32Array(n); for (let i = 0; i < n; i++) g[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2]; return g; };
+  // 160x90 from 320x180 by averaging 2x2 blocks
+  const half = (g) => { const o = new Float32Array(SMALL_W * SMALL_H); for (let y = 0; y < SMALL_H; y++) for (let x = 0; x < SMALL_W; x++) { const i = 2 * y * LANE_W + 2 * x; o[y * SMALL_W + x] = (g[i] + g[i + 1] + g[i + LANE_W] + g[i + LANE_W + 1]) / 4; } return o; };
 
   for (let t = start; t < end; t += SAMPLE_EVERY) {
     const ts = nextTs(Math.round(SAMPLE_EVERY * 1000));
     await seek(roadVideo, t);
-    ctx.drawImage(roadVideo, 0, 0, SMALL_W, SMALL_H);
-    const px = ctx.getImageData(0, 0, SMALL_W, SMALL_H).data;
-    const grey = new Float32Array(SMALL_W * SMALL_H);
-    for (let i = 0; i < grey.length; i++) grey[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2];
+    ctx.drawImage(roadVideo, 0, 0, LANE_W, LANE_H);
+    const big = greyOf(ctx.getImageData(0, 0, LANE_W, LANE_H).data, LANE_W * LANE_H);
+    const grey = half(big);
     const det = objects.detectForVideo(roadVideo, ts);
-    const stopSign = Math.max(0, ...det.detections.map((d) => d.categories[0]?.score || 0));
+    const vw = roadVideo.videoWidth || LANE_W, vh = roadVideo.videoHeight || LANE_H;
+    const dets = det.detections.map((d) => ({ label: d.categories[0]?.categoryName, score: d.categories[0]?.score || 0,
+      box: { x: d.boundingBox.originX, y: d.boundingBox.originY, w: d.boundingBox.width, h: d.boundingBox.height } }));
+    const stopSign = Math.max(0, ...dets.filter((d) => d.label === 'stop sign').map((d) => d.score));
+    const ln = lanes.push(big, LANE_W, LANE_H);
+    // lane edges in the full video's pixels, for picking the car in our lane
+    const k = vw / LANE_W;
+    const lead = leadVehicle(dets, vw, vh, ln.xl != null && ln.xr != null ? { xl: ln.xl * k, xr: ln.xr * k } : null);
     road.push({
       t: +t.toFixed(2),
       motion: round1(motionScore(prevGrey, grey, SMALL_W, SMALL_H)),
       shift: horizontalShift(prevGrey, grey, SMALL_W, SMALL_H),
       stopSign: round2(stopSign),
+      offset: ln.offset,
+      lead: lead ? { label: lead.label, distM: round1(distanceM(lead, vw)) } : null,
     });
     prevGrey = grey;
 
     if (driverVideo) {
-      await seek(driverVideo, t - offset);
-      const fr = face.detectForVideo(driverVideo, nextTs());
-      const lm = fr.faceLandmarks && fr.faceLandmarks[0];
-      driver.push({ t: +t.toFixed(2), yaw: lm ? round1(yawFromLandmarks(lm)) : null });
+      for (let dt = 0; dt < SAMPLE_EVERY - 1e-6; dt += DRIVER_EVERY) {
+        const td = t + dt;
+        if (td >= end) break;
+        await seek(driverVideo, td - offset);
+        const fr = face.detectForVideo(driverVideo, nextTs(Math.round(DRIVER_EVERY * 1000)));
+        driver.push(driverSample(+td.toFixed(3), fr));
+      }
     }
     onProgress((t - start) / (end - start), t - start, end - start);
   }
   if (road.length) road[0].motion = road[1]?.motion ?? 0;
   URL.revokeObjectURL(roadVideo.src);
   if (driverVideo) URL.revokeObjectURL(driverVideo.src);
-  return { road, driver, durationSec: end - start };
+  return { road, driver, durationSec: end - start, engine: 2 };
 }
 
 // Quick check before a drive: can the front camera see a face?

@@ -82,7 +82,7 @@ function faceCoverage(driver, glances, from, to) {
 // "mirror, signal, shoulder check" routine).
 // Each part is true / false / null (couldn't tell). `sure` says which falses
 // are solid enough to show as mistakes.
-export function checkManeuver(m, { driver, glances, side, signal, base = null }, o = FUSE) {
+export function checkManeuver(m, { driver, glances, side, signal, base = null, gopts = GLANCE }, o = FUSE) {
   const res = { mirror: null, signal: null, shoulder: null, order: null, sure: {} };
   const dir = m.direction;
   if (driver && driver.length) {
@@ -118,13 +118,18 @@ export function checkManeuver(m, { driver, glances, side, signal, base = null },
     // and the face was in view the whole time
     // and the eyes never even came close (80% of the way) to a glance in those 10 s
     const quiet = driver.filter((x) => x.t >= m.t - o.mirrorBefore && x.t <= m.t && !known(x));
-    const seen = quiet.map((x) => gaze(x)).filter(Boolean);
+    const seen = quiet.filter((x) => x.yaw != null);
+    const eyeMed = (k) => { const a = seen.map((x) => x[k]).filter((v) => v != null).sort((p, q) => p - q); return a.length ? a[a.length >> 1] : 0; };
+    const emY = eyeMed('eyeYaw'), emP = eyeMed('eyePitch');
     // a real glance lasts at least 0.3 s, so 2+ frames in a row outside 80% of
     // the "looking ahead" zone = maybe a glance; a lone noisy frame doesn't count
     let run = 0, drift = false;
-    for (const g of base ? seen : []) {
+    for (const x of base ? seen : []) {
+      const g = gaze(x, gopts);
       const e = ((g.yaw - base.yaw) / GLANCE.aheadYaw) ** 2 + ((g.pitch - base.pitch) / GLANCE.aheadPitch) ** 2;
-      run = e >= 0.8 ** 2 ? run + 1 : 0;
+      // eyes alone moving a lot also counts, whichever way they're reported
+      const eyes = Math.abs((x.eyeYaw ?? emY) - emY) >= 10 || Math.abs((x.eyePitch ?? emP) - emP) >= 10;
+      run = e >= 0.8 ** 2 || eyes ? run + 1 : 0;
       if (run >= 2) { drift = true; break; }
     }
     const stillEyes = !!base && quiet.length > 0 && seen.length >= quiet.length * 0.9 && !drift;
@@ -192,7 +197,7 @@ export function fuseDrive({ road = [], driver = null, gps = null, imu = null, si
   const limited = gps && speedTiles ? withLimits(gps, speedTiles) : null;
   const speeding = limited ? speedingEpisodes(limited) : [];
   const limitSec = limited ? limited.filter((g) => g.limit != null && g.speed != null).length : 0;
-  const checked = maneuvers.map((m) => ({ ...m, ...checkManeuver(m, { driver, glances: gl.glances, side: gl.side, signal, base: gl.base }) }));
+  const checked = maneuvers.map((m) => ({ ...m, ...checkManeuver(m, { driver, glances: gl.glances, side: gl.side, signal, base: gl.base, gopts: gl.opts }) }));
   return {
     maneuvers: checked,
     stops: fuseStops(road, gps, imu),

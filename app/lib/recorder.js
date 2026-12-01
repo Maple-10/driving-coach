@@ -3,6 +3,8 @@
 // Pieces are saved to the phone every few seconds, so a crash loses little.
 
 import { local } from './store.js';
+import { recordMotion } from './capture/imu.js';
+import { listenForSignal } from './capture/signal.js';
 
 const CHUNK_MS = 4000;
 
@@ -70,6 +72,10 @@ export class DriveRecorder {
     add('road', this.cams.road, 2_000_000);
     add('driver', this.cams.driver, 600_000);
     this.startGps();
+    // motion sensors (turns, lane changes) and the turn-signal listener. Both
+    // are optional: the drive still works without them.
+    this.motion = recordMotion(() => this.elapsed());
+    try { this.signal = await listenForSignal(); } catch { this.signal = null; }
     await this.keepAwake();
     document.addEventListener('visibilitychange', this.onVis = () => { if (document.visibilityState === 'visible') this.keepAwake(); });
   }
@@ -94,9 +100,12 @@ export class DriveRecorder {
     try { this.wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* not supported */ }
   }
 
-  // Stop everything and return { videos: {road, driver}, gps, durationSec }.
+  // Stop everything and return { videos: {road, driver}, gps, imu, signal, durationSec }.
   async stop() {
     const durationSec = this.elapsed();
+    const imu = this.motion ? this.motion.stop() : [];
+    let signal = null;
+    try { signal = this.signal ? await this.signal.stop() : null; } catch { signal = null; }
     await Promise.all(this.recorders.map((mr) => new Promise((resolve) => {
       if (mr.state === 'inactive') return resolve();
       mr.addEventListener('stop', () => setTimeout(resolve, 50), { once: true });
@@ -108,6 +117,6 @@ export class DriveRecorder {
     document.removeEventListener('visibilitychange', this.onVis);
     closeCameras(this.cams);
     const videos = await local.takeChunks(this.rec);
-    return { videos, gps: this.gps, durationSec };
+    return { videos, gps: this.gps, imu, signal, durationSec };
   }
 }
