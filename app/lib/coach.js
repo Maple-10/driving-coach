@@ -114,9 +114,12 @@ function fixSummary(s, events) {
 }
 
 function wellSummary(s) {
+  if (s.total === 1) {
+    return { 'check-lane': 'a shoulder check on your lane change', 'check-turn': 'a shoulder check on your turn', stop: 'a full stop at the stop sign' }[s.skill];
+  }
   return {
-    'check-lane': `shoulder checks on all ${s.total} lane change${s.total > 1 ? 's' : ''}`,
-    'check-turn': `shoulder checks on all ${s.total} turn${s.total > 1 ? 's' : ''}`,
+    'check-lane': `shoulder checks on all ${s.total} lane changes`,
+    'check-turn': `shoulder checks on all ${s.total} turns`,
     stop: `full stops at ${s.total > 1 ? `all ${s.total} stop signs` : 'the stop sign'}`,
   }[s.skill];
 }

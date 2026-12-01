@@ -219,3 +219,80 @@ details.more summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* =====================================================================
+   Depth and motion: 3D objects, tactile presses, smooth screen changes.
+   ===================================================================== */
+:root { --r-btn: 999px; --spring: cubic-bezier(.34, 1.56, .64, 1); --ease: cubic-bezier(.2, .8, .2, 1); }
+
+/* presses: a quick squash, then a springy release */
+button, .btn, .card.link, .hero { -webkit-tap-highlight-color: transparent; }
+button:active:not(:disabled), .btn:active { transform: scale(.95); transition-duration: .08s; }
+button, .btn { transition: transform .45s var(--spring), box-shadow .2s, background-color .2s, opacity .2s; }
+.primary { box-shadow: 0 1px 0 rgba(255,255,255,.15) inset, 0 18px 30px -16px rgba(0,0,0,.6); }
+.primary:active:not(:disabled) { box-shadow: 0 6px 14px -10px rgba(0,0,0,.6); }
+
+/* cards lean toward your finger */
+[data-tilt] { --rx: 0deg; --ry: 0deg; }
+.card.link { transform: perspective(900px) rotateX(var(--rx)) rotateY(var(--ry)); transition: transform .6s var(--spring), box-shadow .25s; will-change: transform; }
+.card.link.tilting { transition: transform .12s linear, box-shadow .25s; }
+.card.link:active { transform: perspective(900px) rotateX(var(--rx)) rotateY(var(--ry)) scale(.97); transition-duration: .1s; }
+
+/* extruded slab: thin layers stacked behind a face */
+.slab { position: relative; transform-style: preserve-3d; }
+.slab-sides, .slab-face { position: absolute; inset: 0; border-radius: inherit; transform-style: preserve-3d; }
+.slab-sides i { position: absolute; inset: 0; border-radius: inherit; background: var(--side, #B07D00); transform: translateZ(calc(var(--z) * -1.6px)); }
+.slab-sides i:last-child { box-shadow: 0 0 0 1px rgba(0,0,0,.08); }
+.slab-face { display: grid; place-items: center; transform: translateZ(0); }
+
+/* home hero: a road-sign diamond that floats and leans */
+.hero { display: flex; flex-direction: column; align-items: center; gap: 8px; text-decoration: none; color: inherit; padding: 6px 0 4px; }
+.hero-text { text-align: center; display: flex; flex-direction: column; gap: 6px; align-items: center; max-width: 320px; }
+.hero-link { display: inline-flex; align-items: center; gap: 2px; font-weight: 700; font-size: 15px; }
+.hero-link .chev { color: currentColor; width: 18px; height: 18px; }
+.stage { --rx: 0deg; --ry: 0deg; width: 230px; height: 230px; position: relative; perspective: 800px; display: grid; place-items: center; touch-action: pan-y; }
+.sign-float { transform-style: preserve-3d; transform: rotateX(calc(14deg + var(--rx))) rotateY(var(--ry)); transition: transform .9s var(--spring); }
+.stage.tilting .sign-float { transition: transform .15s linear; }
+.sign-float > .slab { animation: bob 6s ease-in-out infinite; }
+@keyframes bob {
+  0%, 100% { transform: translateY(0) rotateY(-10deg); }
+  50% { transform: translateY(-8px) rotateY(10deg); }
+}
+.slab.diamond { width: 150px; height: 150px; border-radius: 26px; --side: #B98300; rotate: 45deg; }
+.slab.diamond .slab-face {
+  background: radial-gradient(120% 120% at 25% 15%, #FFE066 0%, #FFC20E 45%, #F2A900 100%);
+  box-shadow: inset 0 0 0 7px #FFC20E, inset 0 0 0 12px #141414, inset 0 2px 0 13px rgba(255,255,255,.35);
+}
+.sign-face { rotate: -45deg; display: flex; flex-direction: column; align-items: center; color: #141414; line-height: 1; }
+.sign-pct { font-family: Overpass, sans-serif; font-weight: 800; font-size: 50px; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.sign-pct small { font-size: 26px; }
+.sign-lbl { font-weight: 700; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; margin-top: 4px; }
+.floor-shadow { position: absolute; bottom: 8px; left: 50%; width: 150px; height: 22px; margin-left: -75px; border-radius: 50%; background: radial-gradient(closest-side, rgba(0,0,0,.28), transparent); animation: shadow 6s ease-in-out infinite; }
+@keyframes shadow { 50% { transform: scale(.86); opacity: .7; } }
+
+/* summary score: a solid yellow block that flips into place */
+.score-stage { --rx: 0deg; --ry: 0deg; perspective: 700px; flex: none; }
+.slab.score-block { width: 150px; height: 128px; border-radius: 24px; --side: #B98300; transform: rotateX(calc(8deg + var(--rx))) rotateY(calc(-12deg + var(--ry))); transition: transform .9s var(--spring); animation: flipin 1s var(--spring) both; }
+.score-stage.tilting .slab.score-block { transition: transform .15s linear; }
+.slab.score-block .slab-face { background: linear-gradient(160deg, #FFE066 0%, #FFC20E 45%, #F2A900 100%); box-shadow: inset 0 2px 0 rgba(255,255,255,.5), inset 0 -4px 0 rgba(0,0,0,.08); }
+.score-num { font-family: Overpass, sans-serif; font-weight: 800; font-size: 86px; line-height: 1; letter-spacing: -.04em; color: #141414; padding-top: 10px; font-variant-numeric: tabular-nums; }
+.slab.score-block.none .score-num { font-size: 60px; }
+@keyframes flipin { from { transform: rotateX(-80deg) rotateY(-12deg) translateY(20px); opacity: 0; } to { transform: rotateX(8deg) rotateY(-12deg); opacity: 1; } }
+
+/* screen changes: slide and settle, like turning a page in depth */
+.screen.enter { animation: in .45s var(--ease) both; }
+.screen:not(.enter) { animation: none; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .42s; animation-timing-function: var(--ease); }
+::view-transition-old(root) { animation-name: vt-out; }
+::view-transition-new(root) { animation-name: vt-in; }
+:root[data-nav="back"]::view-transition-old(root) { animation-name: vt-out-back; }
+:root[data-nav="back"]::view-transition-new(root) { animation-name: vt-in-back; }
+::view-transition-group(*) { animation-duration: .5s; animation-timing-function: var(--spring); }
+@keyframes vt-out { to { opacity: 0; transform: translateX(-12%) scale(.96); } }
+@keyframes vt-in { from { opacity: 0; transform: translateX(16%) scale(1.02); } }
+@keyframes vt-out-back { to { opacity: 0; transform: translateX(14%) scale(1.02); } }
+@keyframes vt-in-back { from { opacity: 0; transform: translateX(-12%) scale(.96); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .sign-float, .slab.score-block { transform: none !important; }
+}

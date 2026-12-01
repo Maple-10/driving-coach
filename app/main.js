@@ -3,6 +3,7 @@ import { local, newId, askPersistentStorage } from './lib/store.js';
 import * as cloud from './lib/cloud.js';
 import { saveDrive, listDrives, getDrive, deleteDrive, syncPending } from './lib/drives.js';
 import { buildReport, readiness, readinessLine } from './lib/coach.js';
+import { transition, setDirection, wireTilt, wirePresses, slab } from './lib/motion.js';
 
 const $app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -61,12 +62,21 @@ function toast(msg) {
 }
 
 const go = (hash) => { location.hash = hash; };
+// Builds the next screen off to the side, then swaps it in with a smooth
+// transition. Returns the new screen so callers can wire it up right away.
 function render(html, { dark = false } = {}) {
-  document.body.classList.toggle('dark', dark);
-  $app.className = dark ? 'dark-screen' : '';
-  $app.innerHTML = `<div class="screen">${html}</div>`;
-  window.scrollTo(0, 0);
-  return $app;
+  const next = document.createElement('div');
+  next.className = 'screen';
+  next.innerHTML = html;
+  const swap = () => {
+    document.body.classList.toggle('dark', dark);
+    $app.className = dark ? 'dark-screen' : '';
+    $app.replaceChildren(next);
+    window.scrollTo(0, 0);
+  };
+  if (!$app.firstChild || !transition(swap)) { next.classList.add('enter'); swap(); }
+  onLeave(wireTilt(next));
+  return next;
 }
 const topBar = (back, title = '', right = '') => `
   <div class="top">
@@ -75,7 +85,7 @@ const topBar = (back, title = '', right = '') => `
     ${right || '<span style="width:44px"></span>'}
   </div>`;
 function wireCommon(root) {
-  root.querySelectorAll('[data-back]').forEach((b) => b.onclick = () => (history.length > 1 && b.dataset.back === 'history' ? history.back() : go(b.dataset.back)));
+  root.querySelectorAll('[data-back]').forEach((b) => b.onclick = () => { setDirection('back'); history.length > 1 && b.dataset.back === 'history' ? history.back() : go(b.dataset.back); });
   root.querySelectorAll('[data-go]').forEach((b) => b.onclick = () => go(b.dataset.go));
 }
 
@@ -185,21 +195,29 @@ screens.home = async () => {
       <p class="eyebrow">${esc(partOfDay())}</p>
       <h1>${done.length ? 'Ready when you are.' : 'Let\'s do your first drive.'}</h1>
     </div>
-    <a class="card link" href="#/readiness" style="gap:18px">
-      ${ringSvg(r.percent)}
-      <div class="grow stack" style="gap:4px"><h3>G2 readiness</h3><p class="muted">${esc(readinessLine(r))}</p></div>
+    <a class="hero" href="#/readiness" aria-label="G2 readiness ${r.percent ?? 0} percent">
+      <div class="stage" data-tilt="16" data-tilt-device>
+        <div class="sign-float">
+          ${slab(`<div class="sign-face"><span class="sign-pct">${r.percent == null ? '–' : `${r.percent}<small>%</small>`}</span><span class="sign-lbl">G2 ready</span></div>`, { cls: 'diamond' })}
+        </div>
+        <div class="floor-shadow"></div>
+      </div>
+      <div class="hero-text">
+        <p class="muted">${esc(readinessLine(r))}</p>
+        <span class="hero-link">See what counts ${I.chev}</span>
+      </div>
     </a>
     ${waiting ? `
-      <a class="card link" href="#/analyse/${esc(waiting.id)}">
+      <a class="card link" data-tilt="5" href="#/analyse/${esc(waiting.id)}">
         <div class="grow"><h3>${esc(driveMeta(waiting))}</h3><p class="muted small">Not checked yet. Tap to finish checking.</p></div>
         <span class="badge-wait">Waiting</span>${I.chev}
       </a>` : ''}
     ${last ? `
       <div class="stack" style="gap:10px">
         <div class="row" style="justify-content:space-between"><p class="eyebrow">Last drive</p>${done.length > 1 ? '<a class="ghost small" href="#/drives">All drives</a>' : ''}</div>
-        <a class="card link" href="#/drive/${esc(last.id)}">
+        <a class="card link" data-tilt="5" href="#/drive/${esc(last.id)}">
           <div class="grow"><h3>${esc(driveMeta(last))}</h3><p class="muted small">${last.report.fixes.length ? `${last.report.fixes.length} thing${last.report.fixes.length > 1 ? 's' : ''} to work on` : 'Nothing to fix'}</p></div>
-          <span class="drive-score">${last.report.score ?? '–'}</span>${I.chev}
+          <span class="drive-score" style="view-transition-name:score-${esc(last.id)}">${last.report.score ?? '–'}</span>${I.chev}
         </a>
       </div>` : ''}
     <div class="spacer"></div>
@@ -411,7 +429,7 @@ screens.drive = async (id) => {
     ${topBar('#/', '')}
     <p class="eyebrow" style="margin-top:-8px">${esc(driveMeta(drive))}</p>
     <div class="score-row">
-      <div class="score ${rep.score == null ? 'none' : ''}">${rep.score ?? '–'}</div>
+      <div class="score-stage" data-tilt="14" style="view-transition-name:score-${esc(drive.id)}">${slab(`<span class="score-num">${rep.score ?? '–'}</span>`, { cls: `score-block ${rep.score == null ? 'none' : ''}`, layers: 10 })}</div>
       <p class="score-note">${scoreNote(rep.score, prev?.report?.score ?? null)}</p>
     </div>
     ${rep.score == null ? `<p class="muted">No turns${rep.hasDriver ? ', lane changes' : ''} or stop signs were found on this drive. Try a route with a few stop signs and turns.</p>` : ''}
@@ -583,7 +601,7 @@ screens.drives = async () => {
   const root = render(`
     ${topBar('#/', 'All drives')}
     ${drives.length ? `<div class="list">${drives.map((d) => `
-      <a class="card link" href="#/${d.status === 'done' ? 'drive' : 'analyse'}/${esc(d.id)}">
+      <a class="card link" data-tilt="5" href="#/${d.status === 'done' ? 'drive' : 'analyse'}/${esc(d.id)}">
         <div class="grow"><h3>${esc(driveMeta(d))}</h3><p class="muted small">${d.status !== 'done' ? 'Not checked yet' : d.report.fixes.length ? `${d.report.fixes.length} thing${d.report.fixes.length > 1 ? 's' : ''} to work on` : 'Nothing to fix'}${d.remoteOnly ? ' · recorded on another phone' : ''}</p></div>
         ${d.status === 'done' ? `<span class="drive-score">${d.report.score ?? '–'}</span>` : '<span class="badge-wait">Waiting</span>'}${I.chev}
       </a>`).join('')}</div>` : '<p class="muted">No drives yet.</p>'}
@@ -636,7 +654,7 @@ async function route() {
   if (name === 'signin' && cloud.user()) return go('#/');
   const fn = screens[name] || screens.home;
   try { await fn(...parts.slice(1).map(decodeURIComponent)); }
-  catch (e) { console.error(e); render(`${topBar('#/', '')}<h2>Something went wrong</h2><p class="muted">${esc(e.message)}</p>`); wireCommon($app); }
+  catch (e) { console.error(e); wireCommon(render(`${topBar('#/', '')}<h2>Something went wrong</h2><p class="muted">${esc(e.message)}</p>`)); }
 }
 
 async function boot() {
@@ -647,6 +665,7 @@ async function boot() {
     syncPending();
   }
   addEventListener('hashchange', route);
+  wirePresses();
   route();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
