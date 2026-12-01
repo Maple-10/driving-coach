@@ -762,7 +762,7 @@ function eventDetail(e) {
   if (!e.kind) return e.detail;
   if (e.kind === 'following') return t('About {n} s behind the car ahead. Aim for at least 2 s.', { n: e.gap });
   if (e.kind === 'eyes') return t('Looked down for {n} s while moving.', { n: e.durSec });
-  if (e.kind === 'speed') return t('Up to {kmh} km/h in a {limit} km/h zone.', { kmh: e.kmh, limit: e.limit });
+  if (e.kind === 'speed') return t('Up to {kmh} km/h in a {limit} km/h zone.', { kmh: e.kmh, limit: e.limit }) + ' (© OpenStreetMap)';
   if (e.kind === 'braking') return t('Slowed at {g} g. Look further ahead and brake earlier and more gently.', { g: e.g });
   if (e.parts) {
     const bits = [];
