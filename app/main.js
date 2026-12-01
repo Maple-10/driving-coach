@@ -4,7 +4,7 @@ import * as cloud from './lib/cloud.js';
 import { saveDrive, listDrives, getDrive, deleteDrive, syncPending } from './lib/drives.js';
 import { buildReport, readiness, readinessLine } from './lib/coach.js';
 import { transition, setDirection, wireTilt, wirePresses, slab, haptic } from './lib/motion.js';
-import { brandHTML, dialSVG } from './lib/brand.js';
+import { brandHTML, brandHeroHTML, dialSVG } from './lib/brand.js';
 import { startLeaves } from './lib/leaves.js';
 import { t, setLang, pickLang, LANGS, lang } from './lib/i18n.js';
 import { isNativeApp } from './lib/native.js';
@@ -142,8 +142,9 @@ const screens = {};
 
 screens.welcome = async () => {
   const root = render(`
-    <div class="top">${brandHTML()}${langSelect('compact')}</div>
-    <div class="stack" style="gap:10px;margin-top:8px">
+    <div class="top top-end">${langSelect('compact')}</div>
+    ${brandHeroHTML()}
+    <div class="stack" style="gap:10px;margin-top:4px">
       <h1>${t('Pass your G2 with fewer surprises.')}</h1>
       <p class="muted">${t('Your phone watches the road and you, then shows the few things that matter most for the Ontario road test.')}</p>
     </div>
@@ -175,7 +176,7 @@ screens.signin = async () => {
   let mode = 'in';
   const draw = (err = '') => {
     const root = render(`
-      ${brandHTML()}
+      ${brandHeroHTML({ dial: 100, word: 32 })}
       <div class="stack" style="gap:8px">
         <h1>${mode === 'in' ? t('Sign in') : t('Create your account')}</h1>
         <p class="muted">${t('Your account keeps your scores and G2 progress safe if you change phones.')}</p>
@@ -239,7 +240,7 @@ screens.home = async () => {
     </div>
     <a class="hero" href="#/readiness" aria-label="${esc(t('G2 readiness {n} percent', { n: r.percent ?? 0 }))}">
       <div class="dial-hero">
-        ${dialSVG({ pct: (r.percent ?? 0) / 100, size: 190, cls: `start${r.percent >= 100 ? ' ready' : ''}`, label: t('Readiness dial') })}
+        ${dialSVG({ pct: (r.percent ?? 0) / 100, size: 216, cls: `start${r.percent >= 100 ? ' ready' : ''}`, label: t('Readiness dial') })}
         <div><div class="lbl">${t('G2 readiness')}</div><div class="pct">${r.percent == null ? '–' : `${r.percent}<small>%</small>`}</div></div>
       </div>
       <div class="hero-text">

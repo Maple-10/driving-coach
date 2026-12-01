@@ -26,8 +26,9 @@ export function dialSVG({ pct = 0.72, size = 48, mode = 'full', label = 'Dryv', 
 }
 
 // Custom DRYV capitals: one stroke weight, the R's leg on the V's angle.
-export function wordmarkSVG({ height = 18, label = 'Dryv' } = {}) {
-  const H = 100, w = 10.5, h = w / 2, track = 46;
+let wmN = 0; // each wordmark gets its own clip id, so two on one screen never share one
+export function wordmarkSVG({ height = 18, label = 'Dryv', weight = 10.5 } = {}) {
+  const H = 100, w = weight, h = w / 2, track = 46;
   const glyphs = {
     D: () => { const R = (H - w) / 2, d = 10; return [`<path d="M${h} ${-H} V${2 * H}"/><path d="M${h} ${h} H${d} A${R} ${R} 0 0 1 ${d} ${H - h} H${h}"/>`, d + R + h]; },
     R: () => { const r = 27 - h, bx = 24, by = h + 2 * r, lx = bx - h * 0.2, s = 0.36; return [`<path d="M${h} ${-H} V${2 * H}"/><path d="M${h} ${h} H${bx} A${r} ${r} 0 0 1 ${bx} ${by} H${h}"/><path d="M${lx} ${by - 2} L${f(lx + (150 - by) * s)} 150"/>`, Math.max(bx + r + h, lx + (H - by) * s + h)]; },
@@ -37,11 +38,15 @@ export function wordmarkSVG({ height = 18, label = 'Dryv' } = {}) {
   let x = 0, inner = '';
   for (const ch of 'DRYV') { const [g, adv] = glyphs[ch](); inner += `<g transform="translate(${f(x)} 0)">${g}</g>`; x += adv + track; }
   x -= track;
-  const vw = x + 2 * w;
+  const vw = x + 2 * w, cid = `wm-clip-${++wmN}`;
   return `<svg class="wordmark" viewBox="${-w} 0 ${f(vw)} ${H}" width="${f(height * vw / H)}" height="${height}" role="img" aria-label="${label}">
-    <clipPath id="wm-clip"><rect x="${-w * 4}" y="0" width="${f(vw + w * 8)}" height="${H}"/></clipPath>
-    <g clip-path="url(#wm-clip)" fill="none" stroke="currentColor" stroke-width="${w}">${inner}</g></svg>`;
+    <clipPath id="${cid}"><rect x="${-w * 4}" y="0" width="${f(vw + w * 8)}" height="${H}"/></clipPath>
+    <g clip-path="url(#${cid})" fill="none" stroke="currentColor" stroke-width="${w}">${inner}</g></svg>`;
 }
 
-// The small lockup used in the top bar.
-export const brandHTML = () => `<div class="brand">${dialSVG({ size: 30, mode: 'major', label: '' })}${wordmarkSVG({ height: 16 })}</div>`;
+// The lockup used in the top bar: Dial beside the wordmark, a little heavier so it reads at a glance.
+export const brandHTML = () => `<div class="brand">${dialSVG({ size: 44, mode: 'major', label: '' })}${wordmarkSVG({ height: 23, weight: 12.5 })}</div>`;
+
+// The big centred lockup for first impressions (welcome, sign-in): Dial above the wordmark.
+export const brandHeroHTML = ({ dial = 124, word = 38 } = {}) =>
+  `<div class="brand-hero">${dialSVG({ size: dial, mode: 'full', label: '' })}${wordmarkSVG({ height: word, weight: 12.5 })}</div>`;
