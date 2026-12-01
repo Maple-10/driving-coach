@@ -3,11 +3,11 @@ import { local, newId, askPersistentStorage } from './lib/store.js';
 import * as cloud from './lib/cloud.js';
 import { saveDrive, listDrives, getDrive, deleteDrive, syncPending } from './lib/drives.js';
 import { buildReport, readiness, readinessLine } from './lib/coach.js';
-import { transition, setDirection, wireTilt, wirePresses, slab } from './lib/motion.js';
+import { transition, setDirection, wireTilt, wirePresses, slab, haptic } from './lib/motion.js';
 import { brandHTML, dialSVG } from './lib/brand.js';
 import { startLeaves } from './lib/leaves.js';
 import { t, setLang, pickLang, LANGS, lang } from './lib/i18n.js';
-import { MOCK, mockVerdict, skillStreaks, BADGES, earnedBadges, newBadgesFor, troubleSpots, drivesNearCentre, daysUntil, mapsLink } from './lib/practice.js';
+import { MOCK, mockVerdict, skillStreaks, BADGES, earnedBadges, newBadgesFor, troubleSpots, fixedSpots, spotsFixedBy, todaysFocus, readyVerdict, READY_RULES, drivesNearCentre, daysUntil, mapsLink } from './lib/practice.js';
 
 const $app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -146,6 +146,7 @@ screens.welcome = async () => {
     </label>
     <div class="spacer"></div>
     <button class="primary full" id="go" disabled>${t('Continue')}</button>
+    <a class="ghost center" href="#/try">${t('Or try the 10-second shoulder check first')}</a>
   `);
   wireLangSelect(root, () => { leave(); screens.welcome(); });
   const agree = root.querySelector('#agree'), btn = root.querySelector('#go');
@@ -235,10 +236,10 @@ screens.home = async () => {
         <div class="grow"><h3>${esc(driveMeta(waiting))}</h3><p class="muted small">${t('Not checked yet. Tap to finish checking.')}</p></div>
         <span class="badge-wait">${t('Waiting')}</span>${I.chev}
       </a>` : ''}
-    ${progressCard(done, test)}
+    ${done.length ? focusCard(done, r, test) : tryCard()}
     ${last ? `
       <div class="stack" style="gap:10px">
-        <div class="row" style="justify-content:space-between"><p class="eyebrow">${t('Last drive')}</p>${done.length > 1 ? `<a class="ghost small" href="#/drives">${t('All drives')}</a>` : ''}</div>
+        <div class="row" style="justify-content:space-between"><p class="eyebrow">${t('Last drive')}</p><span class="row" style="gap:14px"><a class="ghost small" href="#/progress">${t('Progress')}</a>${done.length > 1 ? `<a class="ghost small" href="#/drives">${t('All drives')}</a>` : ''}</span></div>
         <a class="card link" data-tilt="5" href="#/drive/${esc(last.id)}">
           <div class="grow"><h3>${esc(driveMeta(last))}</h3><p class="muted small">${fixCount(last.report.fixes.length)}</p></div>
           ${scoreChip(last, true)}${I.chev}
@@ -462,6 +463,7 @@ screens.drive = async (id) => {
   const bad = rep.events.filter((e) => !e.ok).length;
   const mock = drive.mode === 'mock' ? mockVerdict(rep, drive.durationSec) : null;
   const fresh = newBadgesFor(drive, all);
+  const fixedNow = drive.remoteOnly ? [] : spotsFixedBy(drive, all);
   const root = render(`
     ${topBar('#/', '')}
     <p class="eyebrow" style="margin-top:-8px">${mock ? `${t('Mock G2 test')} · ` : ''}${esc(driveMeta(drive))}</p>
@@ -470,6 +472,7 @@ screens.drive = async (id) => {
       <div class="score-stage" data-tilt="14" style="view-transition-name:score-${esc(drive.id)}">${slab(`<span class="score-num${rep.score >= 100 ? ' wide' : ''}">${rep.score ?? '–'}</span>`, { cls: `score-block ${rep.score == null ? 'none' : ''}`, layers: 10 })}</div>
       <p class="score-note">${scoreNote(rep.score, prev?.report?.score ?? null)}</p>
     </div>`}
+    ${fixedNow.map((sp) => `<a class="card link new-badge fixed-it" href="#/progress"><span class="badge-ic on" aria-hidden="true">${I.check}</span><div class="grow"><p class="eyebrow">${t('Fixed it')}</p><h3>${esc(skillShort(sp.skill))}</h3><p class="muted small">${t('Right twice in a row at a corner you used to miss.')}</p></div>${I.chev}</a>`).join('')}
     ${fresh.map((b) => `<a class="card link new-badge" href="#/progress">${badgeIcon(b.id, true)}<div class="grow"><p class="eyebrow">${t('New badge')}</p><h3>${esc(t(b.title))}</h3></div>${I.chev}</a>`).join('')}
     ${rep.score == null && !mock ? `<p class="muted">${rep.hasDriver ? t('No turns, lane changes or stop signs were found on this drive. Try a route with a few stop signs and turns.') : t('No turns or stop signs were found on this drive. Try a route with a few stop signs and turns.')}</p>` : ''}
     ${!rep.hasDriver ? `<p class="note">${t("This drive had no video of you, so shoulder checks weren't checked.")}</p>` : ''}
@@ -612,15 +615,17 @@ screens.replay = async (id, which) => {
 screens.readiness = async () => {
   const done = (await listDrives()).filter((d) => d.status === 'done');
   const r = readiness(done);
+  const verdict = readyVerdict(done, r);
   const label = { ready: t('Ready'), practise: t('Practise'), 'not-seen': t('Not seen yet'), 'not-checked': t('Not checked yet') };
   const root = render(`
     ${topBar('history', '')}
     <div class="stack" style="gap:10px;margin-top:-8px">
       <p class="eyebrow">${t('G2 road test readiness')}</p>
-      <div class="big-pct">${r.percent == null ? '–' : `${r.percent}%`}</div>
+      ${r.percent == null ? `<h1>${t('No drives yet')}</h1>` : `<div class="big-pct">${r.percent}%</div>`}
       <div class="bar"><div id="fill" style="width:0"></div></div>
       <p class="muted">${r.drivesUsed ? (r.drivesUsed === 1 ? t('Based on your last drive, checked against what the examiner marks on the Ontario G2 test. The percentage covers the {n} skills the coach can check today.', { n: r.measuredCount }) : t('Based on your last {d} drives, checked against what the examiner marks on the Ontario G2 test. The percentage covers the {n} skills the coach can check today.', { d: r.drivesUsed, n: r.measuredCount })) : t('Do a drive and your readiness will show here.')}</p>
     </div>
+    ${verdictCard(verdict, done.length)}
     <div class="card checklist">
       ${r.items.map((i) => `
         <div class="check-item">
@@ -789,6 +794,52 @@ function testLine(test) {
   return days === 1 ? t('G2 test tomorrow') : t('G2 test in {n} days', { n: days });
 }
 
+// Home's one coaching card: what to work on next drive, from your own evidence.
+function focusCard(done, r, test) {
+  const f = todaysFocus(done, r, { centre: test, daysToTest: daysUntil(test.date) });
+  if (!f) return progressCard(done, test);
+  const name = (k) => skillShort(k) || t(r.items.find((i) => i.skill === k)?.label || '');
+  const title = f.kind === 'mock' ? t('Do a mock G2 test') : name(f.skill);
+  const why = f.kind === 'spot' ? (f.spots === 1 ? t('You keep missing this at one corner. Drive past it again.') : t('You keep missing this at {n} corners. Drive past them again.', { n: f.spots }))
+    : f.kind === 'skill' ? t('Your weakest skill on recent drives.')
+      : f.kind === 'mock' ? t("Your test is close and you haven't passed a mock yet.")
+        : t("The coach hasn't seen this yet. Pick a route that has it.");
+  return `
+    <a class="card link focus-card" data-tilt="5" href="${f.kind === 'mock' ? '#/setup/mock' : '#/progress'}">
+      <span class="ic-soft">${I.flag}</span>
+      <div class="grow"><p class="eyebrow">${t("Today's focus")}</p><h3>${esc(title)}</h3><p class="muted small">${esc(why)}</p></div>
+      ${I.chev}
+    </a>`;
+}
+
+function tryCard() {
+  return `
+    <a class="card link focus-card" data-tilt="5" href="#/try">
+      <span class="ic-soft">${I.eye}</span>
+      <div class="grow"><h3>${t('Try the 10-second shoulder check')}</h3><p class="muted small">${t('See the coach spot your head turn, live. Nothing is recorded.')}</p></div>
+      ${I.chev}
+    </a>`;
+}
+
+function verdictCard(v, drives) {
+  if (!drives) return '';
+  const line = {
+    percent: (i) => t('Readiness at {n}% or more (now {now}%)', { n: READY_RULES.percent, now: i.value ?? 0 }),
+    mocks: (i) => t('Pass {n} mock tests in a row (now {now})', { n: READY_RULES.mocksInARow, now: i.value }),
+    spots: (i) => (i.value ? t('No trouble corners left (now {now})', { now: i.value }) : t('No trouble corners left')),
+    skills: (i) => (i.value ? t('Every checked skill marked Ready ({now} not yet)', { now: i.value }) : t('Every checked skill marked Ready')),
+  };
+  return `
+    <div class="card verdict ${v.ready ? 'yes' : 'no'}">
+      <p class="eyebrow">${t('Ready to take the G2?')}</p>
+      <h2>${v.ready ? t('Yes. Everything the coach checks says you are ready.') : t('Not yet. Here is what is left.')}</h2>
+      <div class="verdict-rows">${v.items.map((i) => `
+        <div class="verdict-row ${i.ok ? 'ok' : ''}"><span class="vr-ic">${i.ok ? I.check : I.dash}</span><span>${esc(line[i.key](i))}</span></div>`).join('')}
+      </div>
+      <p class="muted small">${t("Dryv's own bar, stricter than one good drive. It can't see everything an examiner sees.")}</p>
+    </div>`;
+}
+
 function progressCard(done, test) {
   if (!done.length && !test.date) return '';
   const st = skillStreaks(done);
@@ -834,6 +885,7 @@ screens.progress = async () => {
   const st = skillStreaks(done);
   const got = earnedBadges(done);
   const spots = troubleSpots(done, { centre: test });
+  const fixed = fixedSpots(done, { centre: test });
   const near = drivesNearCentre(done, test);
   const tl = testLine(test);
   const root = render(`
@@ -851,6 +903,12 @@ screens.progress = async () => {
       </form>
     </div>
 
+    ${!done.length ? `
+    <div class="card stack empty-intro">
+      <h3>${t('Your progress builds from your drives')}</h3>
+      <p class="muted small">${t('After each drive, the coach counts your shoulder checks and full stops in a row, and remembers any corner you keep missing so you can go back and fix it.')}</p>
+      <a class="secondary btn" href="#/try">${I.eye} ${t('Try the 10-second shoulder check')}</a>
+    </div>` : `
     <div class="stack" style="gap:10px">
       <p class="eyebrow">${t('Streaks')}</p>
       <div class="streaks">
@@ -858,7 +916,7 @@ screens.progress = async () => {
         <div class="card streak"><span class="streak-n">${st.stops.current}</span><span>${t('full stops in a row')}</span><span class="muted small">${t('Best {n}', { n: st.stops.best })}</span></div>
       </div>
       <p class="muted small">${t('Counted from what the cameras saw, across all your drives. One miss starts it again.')}</p>
-    </div>
+    </div>`}
 
     <div class="stack" style="gap:10px">
       <p class="eyebrow">${t('Trouble spots')}</p>
@@ -873,7 +931,9 @@ screens.progress = async () => {
               ${s.last && !done.find((d) => d.id === s.last.driveId)?.remoteOnly ? `<button class="soft watch-sm" data-go="#/replay/${esc(s.last.driveId)}/e${s.last.eventId}">${I.play} ${t('Watch last time')}</button>` : ''}
             </div>
           </div>
-        </div>`).join('')}</div>` : `<p class="muted">${t('No trouble spots. When the same corner trips you up twice, it shows here so you can go back and practise it.')}</p>`}
+        </div>`).join('')}</div>` : fixed.length ? `<p class="muted">${t('No trouble corners left. You fixed every one you used to miss.')}</p>` : `<p class="muted">${t('No trouble spots. When the same corner trips you up twice, it shows here so you can go back and practise it.')}</p>`}
+      ${fixed.length ? `<div class="fixed-list">${fixed.map((s) => `
+        <a class="fixed-row" href="${mapsLink(s)}" target="_blank" rel="noopener"><span class="vr-ic">${I.check}</span><span class="grow">${esc(skillShort(s.skill))}<br><span class="muted small">${t('Fixed: right the last 2 times, after {m} misses', { m: s.missed })}</span></span><span class="muted small">${t('Map')}</span></a>`).join('')}</div>` : ''}
     </div>
 
     <div class="stack" style="gap:10px">
@@ -919,14 +979,90 @@ screens.progress = async () => {
   };
 };
 
+// --- the 10-second shoulder-check test ------------------------------------------------
+// The one thing no other driving app can do, shown before the first drive:
+// look over each shoulder and watch the coach see it, live. Nothing is recorded.
+screens.try = async () => {
+  const consent = await local.get('consent');
+  const root = render(`
+    ${topBar(consent ? '#/' : '#/welcome', t('Shoulder check test'))}
+    <div class="try-stage">
+      <div class="try-cam"><video id="cam" autoplay muted playsinline></video>
+        <div class="try-gauge" id="gauge">${dialSVG({ pct: 0, size: 120, mode: 'major', label: '' })}</div>
+      </div>
+      <div class="try-sides"><span class="try-side" id="s1">${I.dash}<span>${t('First shoulder')}</span></span><span class="try-side" id="s2">${I.dash}<span>${t('Other shoulder')}</span></span></div>
+    </div>
+    <h2 id="say" aria-live="polite">${t('Loading the coach (about 4 MB the first time)…')}</h2>
+    <p class="muted" id="sub">${t('Hold the phone where it will sit in the car. Nothing is recorded.')}</p>
+    <p class="error" id="err" hidden></p>
+    <div class="spacer"></div>
+    <div class="stack" id="after" hidden style="gap:6px">
+      <button class="primary full" data-go="${consent ? '#/setup' : '#/welcome'}">${consent ? `${I.play} ${t('Start a drive')}` : t('Continue')}</button>
+      <button class="ghost" id="again">${t('Try again')}</button>
+    </div>
+  `, { dark: true });
+  wireCommon(root);
+  const $ = (id) => root.querySelector(id);
+  let stream = null, alive = true, timer = null;
+  onLeave(() => { alive = false; clearTimeout(timer); stream?.getTracks().forEach((tr) => tr.stop()); });
+  const words = {
+    settle: [t('Look straight ahead.'), t('Hold still for a moment while the coach learns where "ahead" is.')],
+    first: [t('Now look over one shoulder.'), t('Like you would before a lane change. Turn your head, not just your eyes.')],
+    centre: [t('Good. Eyes back on the road.'), ''],
+    second: [t('Now the other shoulder.'), ''],
+    done: [t("That's a shoulder check."), t('Dryv looks for this before every turn and lane change, and shows you the 5 seconds whenever you skip one.')],
+  };
+  try {
+    const { readYaw, createTest, loadFaceModel } = await import('./lib/shouldertest.js');
+    [stream] = await Promise.all([navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 } }, audio: false }), loadFaceModel()]);
+    if (!alive) return stream.getTracks().forEach((tr) => tr.stop());
+    const v = $('#cam'); v.srcObject = stream; await v.play().catch(() => {});
+    const run = () => {
+      const test = createTest();
+      let last = '', noFaceSince = Date.now();
+      $('#after').hidden = true;
+      ['#s1', '#s2'].forEach((id) => { $(id).classList.remove('ok'); $(id).querySelector('svg').outerHTML = I.dash; });
+      const tick = async () => {
+        if (!alive) return;
+        if (v.readyState >= 2) {
+          const yaw = await readYaw(v).catch(() => null);
+          const st = test.feed(yaw);
+          if (yaw != null) noFaceSince = Date.now();
+          $('#gauge').style.setProperty('--needle', `${72 - st.peak * 144}deg`);
+          $('#gauge').querySelector('.needle')?.setAttribute('transform', `rotate(${72 - st.peak * 144} 36 50)`);
+          if (st.step !== last) {
+            if (['centre', 'done'].includes(st.step)) { haptic(30); const id = st.step === 'centre' ? '#s1' : '#s2'; $(id).classList.add('ok'); $(id).querySelector('svg').outerHTML = I.check; }
+            last = st.step;
+            $('#say').textContent = words[st.step][0];
+            $('#sub').textContent = words[st.step][1];
+          }
+          if (st.step === 'settle' && Date.now() - noFaceSince > 4000) $('#sub').textContent = t("Can't see your face yet. Move the phone so your whole face is in the picture.");
+          if (st.step === 'done') { $('#after').hidden = false; root.classList.add('try-done'); return; }
+        }
+        timer = setTimeout(tick, 90);
+      };
+      root.classList.remove('try-done');
+      tick();
+    };
+    $('#again').onclick = run;
+    run();
+  } catch (e) {
+    console.error(e);
+    const err = $('#err'); err.hidden = false;
+    err.textContent = e?.name === 'NotAllowedError' ? t('Camera access was blocked. Allow the camera for this site in your browser settings, then try again.') : t('Could not open the camera.');
+    $('#say').textContent = t('The test needs the front camera.');
+  }
+};
+
 // --- router ---------------------------------------------------------------------
 async function route() {
   leave();
   const parts = (location.hash.replace(/^#\/?/, '') || '').split('/');
   const name = parts[0] || 'home';
   const consent = await local.get('consent');
-  if (!consent && name !== 'welcome') return go('#/welcome');
-  if (cloud.cloudEnabled && !cloud.user() && !['welcome', 'signin'].includes(name)) return go('#/signin');
+  const open = ['welcome', 'try']; // the shoulder-check test records nothing, so anyone can try it
+  if (!consent && !open.includes(name)) return go('#/welcome');
+  if (cloud.cloudEnabled && !cloud.user() && ![...open, 'signin'].includes(name)) return go('#/signin');
   if (name === 'signin' && cloud.user()) return go('#/');
   const fn = screens[name] || screens.home;
   try { await fn(...parts.slice(1).map(decodeURIComponent)); }
