@@ -536,7 +536,7 @@ screens.replay = async (id, which) => {
     for (const h of detectHeadChecks(drive.samples.driver)) if (h.end >= from && h.start <= to) heads.push(h);
   }
   const pct = (t) => `${Math.max(0, Math.min(100, ((t - from) / span) * 100))}%`;
-  const isCheck = ev.skill !== 'stop';
+  const isCheck = ev.kind ? ev.kind === 'turn' || ev.kind === 'lane' : ev.skill !== 'stop';
   const n = rep.fixes.length;
   const title = fixIndex != null ? t('Fix {i} of {n} · at {time}', { i: fixIndex + 1, n, time: fmtClock(ev.t) }) : t('At {time}', { time: fmtClock(ev.t) });
   const root = render(`
@@ -548,7 +548,7 @@ screens.replay = async (id, which) => {
     <div class="timeline">
       <button class="play" id="play" aria-label="${t('Play')}">${I.play}</button>
       <div class="track-wrap">
-        <div class="track-label"><span>${isCheck ? (ev.skill === 'check-turn' ? t('Turn') : t('Lane change')) : t('Stop sign')}</span><span>${isCheck ? t('Blue = head turned') : ''}</span></div>
+        <div class="track-label"><span>${trackLabel(ev)}</span><span>${isCheck ? t('Blue = head turned') : ''}</span></div>
         <div class="track" id="track">
           ${heads.map((h) => `<div class="head" style="left:${pct(h.start)};width:calc(${pct(h.end)} - ${pct(h.start)} + 4px)"></div>`).join('')}
           <div class="mark" style="left:${pct(ev.t)}"></div>
@@ -695,7 +695,11 @@ const fixCount = (n) => (n === 0 ? t('Nothing to fix') : n === 1 ? t('1 thing to
 
 function fixSummary(f, rep) {
   if (f.total == null) return f.summary; // drives checked before this version
-  const label = { 'check-lane': t('Lane changes'), 'check-turn': t('Turns'), stop: t('Stop signs') }[f.skill];
+  if (f.skill === 'following') return t('Too close to the car ahead {n} times.', { n: f.missed });
+  if (f.skill === 'eyes') return t('Eyes down for 2 s or more {n} times.', { n: f.missed });
+  if (f.skill === 'speed') return t('Over the limit {n} times.', { n: f.missed });
+  if (f.skill === 'braking') return t('Hard stops: {n}.', { n: f.missed });
+  const label = { 'check-lane': t('Lane changes'), 'check-turn': t('Turns'), stop: t('Stop signs'), mirror: t('Mirror checks'), signal: t('Signals') }[f.skill];
   let s = t('{label}: missed {m} of {n}.', { label, m: f.missed, n: f.total });
   if (f.skill === 'stop' && f.maxKmh != null) s += ` ${t('Rolled through at up to {n} km/h.', { n: f.maxKmh })}`;
   return s;
@@ -704,16 +708,32 @@ function fixSummary(f, rep) {
 function wentWell(rep) {
   const good = Object.entries(rep.counts || {}).filter(([, c]) => c.total && !c.missed);
   if (!good.length) return '';
-  const name = { 'check-lane': t('shoulder checks on lane changes'), 'check-turn': t('shoulder checks on turns'), stop: t('full stops at stop signs') };
+  const name = { 'check-lane': t('shoulder checks on lane changes'), 'check-turn': t('shoulder checks on turns'), stop: t('full stops at stop signs'),
+    mirror: t('mirror checks'), signal: t('signals'), following: t('a safe gap'), eyes: t('eyes on the road'), speed: t('speed limits'), braking: t('smooth braking') };
   return `<p class="muted">${esc(t('Went well: {list}.', { list: good.map(([k, c]) => `${name[k]} (${c.total}/${c.total})`).join(', ') }))}</p>`;
 }
 
+function trackLabel(e) {
+  const k = e.kind || (e.skill === 'stop' ? 'stop' : e.skill === 'check-turn' ? 'turn' : 'lane');
+  return { turn: t('Turn'), lane: t('Lane change'), stop: t('Stop sign'), following: t('Following distance'), eyes: t('Eyes on the road'), speed: t('Speed limits'), braking: t('Smooth braking') }[k] || '';
+}
+
 function eventTitle(e) {
+  if (e.kind === 'following') return t('Following too closely');
+  if (e.kind === 'eyes') return t('Eyes off the road');
+  if (e.kind === 'speed') return t('Over the speed limit');
+  if (e.kind === 'braking') return t('Hard braking');
   if (e.skill === 'stop') return e.ok ? t('Stop sign: full stop') : t('Stop sign: rolling stop');
   if (!e.kind) return e.title;
   const what = e.kind === 'turn'
     ? (e.direction === 'left' ? t('Left turn') : e.direction === 'right' ? t('Right turn') : t('Turn'))
     : (e.direction === 'left' ? t('Lane change left') : e.direction === 'right' ? t('Lane change right') : t('Lane change'));
+  if (e.parts) {
+    // full capture engine: one event checks shoulder, mirror and signal
+    if (e.ok) return `${what}: ${t('all checks seen')}`;
+    const miss = { 'check-turn': t('no shoulder check'), 'check-lane': t('no shoulder check'), mirror: t('no mirror check'), signal: t('no signal') };
+    return `${what}: ${e.parts.filter((p) => !p.ok).map((p) => miss[p.skill]).join(', ')}`;
+  }
   return `${what}: ${e.ok ? t('shoulder check seen') : t('no shoulder check')}`;
 }
 
@@ -723,6 +743,19 @@ function eventDetail(e) {
     return e.kmh != null ? t('Rolled through at {n} km/h.', { n: e.kmh }) : t('The car kept moving past the sign.');
   }
   if (!e.kind) return e.detail;
+  if (e.kind === 'following') return t('About {n} s behind the car ahead. Aim for at least 2 s.', { n: e.gap });
+  if (e.kind === 'eyes') return t('Looked down for {n} s while moving.', { n: e.durSec });
+  if (e.kind === 'speed') return t('Up to {kmh} km/h in a {limit} km/h zone.', { kmh: e.kmh, limit: e.limit });
+  if (e.kind === 'braking') return t('Slowed at {g} g. Look further ahead and brake earlier and more gently.', { g: e.g });
+  if (e.parts) {
+    const bits = [];
+    for (const p of e.parts) {
+      if (p.skill === 'mirror') bits.push(p.ok ? t('Mirror check at {time}.', { time: fmtClock(e.mirrorAt ?? e.t) }) : t('No mirror glance in the 10 seconds before.'));
+      else if (p.skill === 'signal') bits.push(p.ok ? (e.signalLate ? t('Signal on, but late.') : t('Signal on in time.')) : t('No signal heard before you moved.'));
+      else bits.push(p.ok ? t('You turned your head at {time}.', { time: fmtClock(e.checkAt ?? e.t) }) : t('No head turn in the 5 seconds before.'));
+    }
+    return bits.join(' ');
+  }
   return e.ok ? (e.checkAt != null ? t('You turned your head at {time}.', { time: fmtClock(e.checkAt) }) : e.detail) : t('No head turn in the 5 seconds before.');
 }
 
