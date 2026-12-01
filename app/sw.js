@@ -1,7 +1,7 @@
 // Offline support: the app and its models are kept on the phone after the
 // first visit, so it opens instantly and works with no signal.
 // Bump VERSION whenever app files change.
-const VERSION = 'v7';
+const VERSION = 'v8';
 const CORE = [
   './', './index.html', './styles.css', './main.js', './config.js', './manifest.webmanifest',
   './lib/analysis.js', './lib/coach.js', './lib/store.js', './lib/drives.js', './lib/cloud.js',
@@ -17,7 +17,9 @@ const HEAVY = [
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
     const c = await caches.open(VERSION);
-    await c.addAll(CORE);
+    // cache: 'reload' skips the browser's own HTTP cache, which could hand back
+    // files up to an hour old and freeze them into this version.
+    await c.addAll(CORE.map((u) => new Request(u, { cache: 'reload' })));
     // The big model files are cached in the background; failures are fine.
     c.addAll(HEAVY).catch(() => {});
     self.skipWaiting();
