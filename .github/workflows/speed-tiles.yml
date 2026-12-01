@@ -1,0 +1,40 @@
+# Builds Ontario speed-limit tiles from OpenStreetMap once a month (and on demand),
+# for the app's "speed vs posted limit" check. The result is attached to the run
+# as a download named speed-tiles. To ship it, in Cloud Shell:
+#   cd ~/driving-coach && git pull && rm -rf app/speed && gh run download -n speed-tiles -D app/speed
+#   firebase deploy --only hosting,firestore:rules
+# (app/speed/ is git-ignored; until it is deployed the app simply skips the speed check.)
+name: Build speed-limit tiles
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6 3 * *'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install osmium
+        run: sudo apt-get update && sudo apt-get install -y osmium-tool
+      - name: Download Ontario from Geofabrik
+        run: curl -sSfL -o ontario.osm.pbf https://download.geofabrik.de/north-america/canada/ontario-latest.osm.pbf
+      - name: Keep only roads with a posted limit
+        run: |
+          osmium tags-filter ontario.osm.pbf w/highway w/maxspeed -o roads.osm.pbf
+          osmium export roads.osm.pbf -f geojsonseq -o roads.geojsonseq --geometry-types=linestring
+      - name: Cut into tiles
+        run: node tools/build-speed-tiles.mjs roads.geojsonseq speed
+      - uses: actions/upload-artifact@v4
+        with:
+          name: speed-tiles
+          path: speed/
+          retention-days: 40

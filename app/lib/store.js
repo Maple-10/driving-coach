@@ -48,11 +48,20 @@ export const local = {
     return all.sort((a, b) => b.createdAt - a.createdAt);
   },
   async deleteDrive(id) {
+    const v = await tx('videos', 'readonly', (s) => req2p(s.get(id)));
+    if (v?.native) await (await import('./native.js')).deleteNativeFiles(v);
     await tx('drives', 'readwrite', (s) => s.delete(id));
     await tx('videos', 'readwrite', (s) => s.delete(id));
   },
   async putVideos(id, videos) { await tx('videos', 'readwrite', (s) => s.put(videos, id)); },
-  async getVideos(id) { return tx('videos', 'readonly', (s) => req2p(s.get(id))); },
+  // Videos recorded by the phone app are files; they come back as URLs (strings),
+  // which play and analyse the same way as the browser's Blobs.
+  async getVideos(id) {
+    const v = await tx('videos', 'readonly', (s) => req2p(s.get(id)));
+    if (!v?.native) return v;
+    const { fileUrl } = await import('./native.js');
+    return { native: true, road: fileUrl(v.road), driver: fileUrl(v.driver), audio: fileUrl(v.audio) };
+  },
 
   async addChunk(rec, cam, blob) { await tx('chunks', 'readwrite', (s) => s.add({ rec, cam, blob })); },
   // Join the saved pieces of a recording back into one video per camera.
