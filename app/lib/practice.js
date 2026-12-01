@@ -102,14 +102,18 @@ export function metres(a, b) {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-export function troubleSpots(drives, { radius = 60, centre = null } = {}) {
+// Every place you've driven through a checked moment, with its history in
+// order. A spot is "trouble" after 2+ misses, and "fixed" once the last two
+// times there were done right.
+function spotHistory(drives, radius) {
   const spots = [];
   for (const d of doneOldestFirst(drives)) {
-    for (const e of d.report.events) {
+    for (const e of [...d.report.events].sort((a, b) => a.t - b.t)) {
       if (e.lat == null) continue;
       let s = spots.find((x) => metres(x, e) <= radius);
-      if (!s) { s = { lat: e.lat, lng: e.lng, total: 0, missed: 0, skills: {}, last: null }; spots.push(s); }
+      if (!s) { s = { lat: e.lat, lng: e.lng, total: 0, missed: 0, skills: {}, last: null, history: [] }; spots.push(s); }
       s.total++;
+      s.history.push({ ok: e.ok, driveId: d.id, eventId: e.id });
       if (!e.ok) {
         s.missed++;
         s.skills[e.skill] = (s.skills[e.skill] || 0) + 1;
@@ -119,13 +123,73 @@ export function troubleSpots(drives, { radius = 60, centre = null } = {}) {
   }
   return spots
     .filter((s) => s.missed >= 2)
-    .map((s) => ({
-      ...s,
-      skill: Object.entries(s.skills).sort((a, b) => b[1] - a[1])[0][0],
-      fromCentre: centre?.lat != null ? Math.round(metres(centre, s)) : null,
-    }))
+    .map((s) => {
+      const tail = s.history.slice(-2);
+      const fixed = tail.length === 2 && tail.every((h) => h.ok) && s.history.findLastIndex((h) => !h.ok) < s.history.length - 2;
+      return { ...s, fixed, fixedBy: fixed ? tail[1].driveId : null, skill: Object.entries(s.skills).sort((a, b) => b[1] - a[1])[0][0] };
+    });
+}
+
+const withCentre = (centre) => (s) => ({ ...s, fromCentre: centre?.lat != null ? Math.round(metres(centre, s)) : null });
+
+export function troubleSpots(drives, { radius = 60, centre = null } = {}) {
+  return spotHistory(drives, radius)
+    .filter((s) => !s.fixed)
+    .map(withCentre(centre))
     .sort((a, b) => b.missed - a.missed || b.missed / b.total - a.missed / a.total)
     .slice(0, 5);
+}
+
+// Corners you used to miss and have now done right twice in a row.
+export function fixedSpots(drives, { radius = 60, centre = null } = {}) {
+  return spotHistory(drives, radius).filter((s) => s.fixed).map(withCentre(centre));
+}
+
+// Spots this drive turned from trouble into fixed.
+export function spotsFixedBy(drive, drives, opts = {}) {
+  const upTo = drives.filter((d) => d.createdAt <= drive.createdAt);
+  return fixedSpots(upTo, opts).filter((s) => s.fixedBy === drive.id);
+}
+
+// One thing to work on next drive, chosen from this learner's own evidence:
+// a corner they keep missing first, then their weakest skill, then a mock
+// test if the test is close and they haven't passed one yet.
+export function todaysFocus(drives, readinessResult, { centre = null, daysToTest = null } = {}) {
+  const done = drives.filter((d) => d.status === 'done' && d.report);
+  if (!done.length) return null;
+  const spots = troubleSpots(done, { centre });
+  if (spots.length) {
+    const skill = spots[0].skill;
+    return { kind: 'spot', skill, spots: spots.filter((s) => s.skill === skill).length };
+  }
+  const items = (readinessResult?.items || []).filter((i) => i.skill);
+  const practise = items.filter((i) => i.status === 'practise').sort((a, b) => a.score - b.score)[0];
+  if (practise) return { kind: 'skill', skill: practise.skill };
+  const mockPassed = done.some((d) => d.mode === 'mock' && mockVerdict(d.report, d.durationSec).result === 'pass');
+  if (daysToTest != null && daysToTest >= 0 && daysToTest <= 21 && !mockPassed) return { kind: 'mock' };
+  const unseen = items.find((i) => i.status === 'not-seen');
+  if (unseen) return { kind: 'unseen', skill: unseen.skill };
+  return null;
+}
+
+// An honest answer to "am I ready for the G2?". Every line must pass.
+export const READY_RULES = { percent: 85, mocksInARow: 2 };
+export function readyVerdict(drives, readinessResult) {
+  const done = doneOldestFirst(drives);
+  const mocks = done.filter((d) => d.mode === 'mock').map((d) => mockVerdict(d.report, d.durationSec).result).filter((r) => r !== 'incomplete');
+  let run = 0;
+  for (const r of mocks) run = r === 'pass' ? run + 1 : 0;
+  // A skill still marked "Practise" (or never seen) blocks a yes, even at 85%+.
+  // 'not-checked' skills (the coach couldn't measure them on these drives) don't count either way.
+  const notReady = (readinessResult?.items || []).filter((i) => i.skill && !['ready', 'not-checked'].includes(i.status)).length;
+  const spots = troubleSpots(done).length;
+  const items = [
+    { key: 'percent', ok: (readinessResult?.percent ?? 0) >= READY_RULES.percent, value: readinessResult?.percent ?? null },
+    { key: 'mocks', ok: run >= READY_RULES.mocksInARow, value: run },
+    { key: 'spots', ok: done.length > 0 && spots === 0, value: spots },
+    { key: 'skills', ok: done.length > 0 && notReady === 0, value: notReady },
+  ];
+  return { ready: items.every((i) => i.ok), items };
 }
 
 // How many checked drives started near the test centre.

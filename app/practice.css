@@ -48,3 +48,38 @@ a.soft.btn { min-height: 40px; padding: 0 14px; font-size: 14px; font-weight: 70
 .watch-sm svg { width: 16px; height: 16px; }
 .lang-select { font: inherit; font-weight: 600; color: var(--ink); background: var(--card); border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; min-height: 48px; width: 100%; }
 .lang-select.compact { width: auto; min-height: 40px; padding: 6px 10px; font-size: 15px; border-radius: 999px; }
+
+/* Today's focus / try cards on Home */
+.focus-card { gap: 14px; }
+.focus-card .eyebrow { font-size: 13px; }
+
+/* the "Ready to take the G2?" verdict */
+.verdict { display: flex; flex-direction: column; gap: 10px; }
+.verdict h2 { font-size: 19px; }
+.verdict.yes h2 { color: var(--sign); }
+.verdict-rows { display: flex; flex-direction: column; gap: 8px; margin: 4px 0; }
+.verdict-row { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; }
+.vr-ic { width: 22px; height: 22px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--faint); color: var(--muted); margin-top: 1px; }
+.vr-ic svg { width: 14px; height: 14px; }
+.verdict-row.ok .vr-ic, .fixed-row .vr-ic { background: var(--sign); color: var(--on-btn, #fff); }
+
+/* fixed corners */
+.fixed-list { display: flex; flex-direction: column; gap: 4px; }
+.fixed-row { display: flex; gap: 12px; align-items: center; padding: 10px 4px; text-decoration: none; color: inherit; border-bottom: 1px solid var(--faint); }
+.fixed-row:last-child { border-bottom: 0; }
+.fixed-it .badge-ic svg { width: 22px; height: 22px; }
+
+.empty-intro .btn { align-self: flex-start; min-height: 46px; font-size: 15px; }
+
+/* shoulder-check test */
+.try-stage { display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.try-cam { position: relative; width: 100%; max-width: 340px; aspect-ratio: 3 / 4; border-radius: 28px; overflow: hidden; background: #000; box-shadow: var(--shadow-lift); }
+.try-cam video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
+.try-gauge { position: absolute; left: 14px; bottom: 14px; color: var(--gold, #E8D9B8); background: rgba(8,12,18,.55); border-radius: 22px; padding: 10px 12px; backdrop-filter: blur(6px); }
+.try-gauge .needle { transition: transform .15s linear; }
+.try-sides { display: flex; gap: 10px; }
+.try-side { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: var(--faint); color: var(--muted); font-weight: 600; font-size: 14px; transition: background .3s, color .3s, transform .45s var(--spring, ease); }
+.try-side svg { width: 16px; height: 16px; }
+.try-side.ok { background: var(--sign); color: var(--on-btn, #0B1014); transform: scale(1.06); }
+.try-done .try-cam { outline: 3px solid var(--sign); outline-offset: 3px; }
+#say { min-height: 1.2em; }

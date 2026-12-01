@@ -1,11 +1,11 @@
 // Offline support: the app and its models are kept on the phone after the
 // first visit, so it opens instantly and works with no signal.
 // Bump VERSION whenever app files change.
-const VERSION = 'v6';
+const VERSION = 'v7';
 const CORE = [
   './', './index.html', './styles.css', './main.js', './config.js', './manifest.webmanifest',
   './lib/analysis.js', './lib/coach.js', './lib/store.js', './lib/drives.js', './lib/cloud.js',
-  './lib/engine.js', './lib/recorder.js', './lib/motion.js', './lib/brand.js', './lib/leaves.js', './lib/practice.js', './lib/i18n.js',
+  './lib/engine.js', './lib/recorder.js', './lib/motion.js', './lib/brand.js', './lib/leaves.js', './lib/practice.js', './lib/shouldertest.js', './lib/i18n.js',
   './lib/i18n/fr.js', './lib/i18n/pa.js', './lib/i18n/zh.js', './lib/i18n/ar.js', './lib/i18n/es.js',
   './practice.css', './icons/icon.svg', './icons/icon-192.png',
 ];
