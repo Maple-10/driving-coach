@@ -1,6 +1,6 @@
-# Glance
+# Dryv
 
-**Glance** is an AI driving coach for Ontario G2 and G road-test prep. The phone's back camera watches the road and the front camera watches the driver. After you park, the app shows **one score**, the **top 3 things to fix**, a **5-second side-by-side replay** of each one, and your **G2 readiness**.
+**Dryv** is an AI driving coach for Ontario G2 and G road-test prep. The phone's back camera watches the road and the front camera watches the driver. After you park, the app shows **one score**, the **top 3 things to fix**, a **5-second side-by-side replay** of each one, and your **G2 readiness**.
 
 | Home | Drive summary | Replay | G2 readiness |
 | --- | --- | --- | --- |

@@ -1,9 +1,11 @@
-// Glance app: screens and navigation. Plain JavaScript, no build step.
+// Dryv app: screens and navigation. Plain JavaScript, no build step.
 import { local, newId, askPersistentStorage } from './lib/store.js';
 import * as cloud from './lib/cloud.js';
 import { saveDrive, listDrives, getDrive, deleteDrive, syncPending } from './lib/drives.js';
 import { buildReport, readiness, readinessLine } from './lib/coach.js';
 import { transition, setDirection, wireTilt, wirePresses, slab } from './lib/motion.js';
+import { brandHTML, dialSVG } from './lib/brand.js';
+import { startLeaves } from './lib/leaves.js';
 
 const $app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -61,6 +63,7 @@ function toast(msg) {
   setTimeout(() => t.remove(), 3200);
 }
 
+let leaves = null; // the falling-leaves background
 const go = (hash) => { location.hash = hash; };
 // Builds the next screen off to the side, then swaps it in with a smooth
 // transition. Returns the new screen so callers can wire it up right away.
@@ -72,6 +75,7 @@ function render(html, { dark = false } = {}) {
     document.body.classList.toggle('dark', dark);
     $app.className = dark ? 'dark-screen' : '';
     $app.replaceChildren(next);
+    leaves?.[dark ? 'pause' : 'resume']();
     window.scrollTo(0, 0);
   };
   if (!$app.firstChild || !transition(swap)) { next.classList.add('enter'); swap(); }
@@ -96,7 +100,7 @@ function leave() { cleanup.forEach((fn) => { try { fn(); } catch (e) { console.w
 
 // --- theme ----------------------------------------------------------------------
 async function applyTheme() {
-  const t = (await local.get('theme')) || 'auto';
+  const t = (await local.get('theme')) || 'dark'; // Midnight is the brand default
   if (t === 'auto') document.documentElement.removeAttribute('data-theme');
   else document.documentElement.setAttribute('data-theme', t);
   return t;
@@ -107,7 +111,7 @@ const screens = {};
 
 screens.welcome = async () => {
   const root = render(`
-    <div class="brand"><span class="mark"></span>Glance</div>
+    ${brandHTML()}
     <div class="stack" style="gap:10px;margin-top:8px">
       <h1>Pass your G2 with fewer surprises.</h1>
       <p class="muted">Your phone watches the road and you, then shows the few things that matter most for the Ontario road test.</p>
@@ -137,7 +141,7 @@ screens.signin = async () => {
   let mode = 'in';
   const draw = (err = '') => {
     const root = render(`
-      <div class="brand"><span class="mark"></span>Glance</div>
+      ${brandHTML()}
       <div class="stack" style="gap:8px">
         <h1>${mode === 'in' ? 'Sign in' : 'Create your account'}</h1>
         <p class="muted">Your account keeps your scores and G2 progress safe if you change phones.</p>
@@ -190,17 +194,15 @@ screens.home = async () => {
   const r = readiness(done);
   const last = done[0];
   const root = render(`
-    <div class="top"><div class="brand"><span class="mark"></span>Glance</div><button class="icon-btn right" data-go="#/settings" aria-label="Settings">${I.gear}</button></div>
+    <div class="top">${brandHTML()}<button class="icon-btn right" data-go="#/settings" aria-label="Settings">${I.gear}</button></div>
     <div class="stack" style="gap:4px">
       <p class="eyebrow">${esc(partOfDay())}</p>
       <h1>${done.length ? 'Ready when you are.' : 'Let\'s do your first drive.'}</h1>
     </div>
     <a class="hero" href="#/readiness" aria-label="G2 readiness ${r.percent ?? 0} percent">
-      <div class="stage" data-tilt="16" data-tilt-device>
-        <div class="sign-float">
-          ${slab(`<div class="sign-face"><span class="sign-pct">${r.percent == null ? '–' : `${r.percent}<small>%</small>`}</span><span class="sign-lbl">G2 ready</span></div>`, { cls: 'diamond' })}
-        </div>
-        <div class="floor-shadow"></div>
+      <div class="dial-hero">
+        ${dialSVG({ pct: (r.percent ?? 0) / 100, size: 190, cls: `start${r.percent >= 100 ? ' ready' : ''}`, label: 'Readiness dial' })}
+        <div><div class="lbl">G2 readiness</div><div class="pct">${r.percent == null ? '–' : `${r.percent}<small>%</small>`}</div></div>
       </div>
       <div class="hero-text">
         <p class="muted">${esc(readinessLine(r))}</p>
@@ -227,6 +229,8 @@ screens.home = async () => {
       <p class="muted small center">Mount your phone first. The coach stays quiet until you park.</p>
     </div>
   `);
+  // Swing the needle up to the reader's readiness once the screen is in.
+  requestAnimationFrame(() => requestAnimationFrame(() => root.querySelector('.dial.start')?.classList.remove('start')));
   wireCommon(root);
   animateRings(root);
 };
@@ -429,7 +433,7 @@ screens.drive = async (id) => {
     ${topBar('#/', '')}
     <p class="eyebrow" style="margin-top:-8px">${esc(driveMeta(drive))}</p>
     <div class="score-row">
-      <div class="score-stage" data-tilt="14" style="view-transition-name:score-${esc(drive.id)}">${slab(`<span class="score-num">${rep.score ?? '–'}</span>`, { cls: `score-block ${rep.score == null ? 'none' : ''}`, layers: 10 })}</div>
+      <div class="score-stage" data-tilt="14" style="view-transition-name:score-${esc(drive.id)}">${slab(`<span class="score-num${rep.score >= 100 ? ' wide' : ''}">${rep.score ?? '–'}</span>`, { cls: `score-block ${rep.score == null ? 'none' : ''}`, layers: 10 })}</div>
       <p class="score-note">${scoreNote(rep.score, prev?.report?.score ?? null)}</p>
     </div>
     ${rep.score == null ? `<p class="muted">No turns${rep.hasDriver ? ', lane changes' : ''} or stop signs were found on this drive. Try a route with a few stop signs and turns.</p>` : ''}
@@ -626,7 +630,7 @@ screens.settings = async () => {
     <div class="card stack">
       <h3>Look</h3>
       <div class="seg" role="group" aria-label="Theme">
-        ${['auto', 'light', 'dark'].map((t) => `<button data-theme-btn="${t}" aria-pressed="${t === theme}">${t === 'auto' ? 'Match phone' : t[0].toUpperCase() + t.slice(1)}</button>`).join('')}
+        ${['auto', 'light', 'dark'].map((t) => `<button data-theme-btn="${t}" aria-pressed="${t === theme}">${{ auto: 'Match phone', light: 'Light', dark: 'Midnight' }[t]}</button>`).join('')}
       </div>
     </div>
     <div class="card stack">
@@ -659,6 +663,8 @@ async function route() {
 
 async function boot() {
   await applyTheme();
+  const canvas = document.getElementById('leaves');
+  if (canvas) leaves = startLeaves(canvas);
   if (cloud.cloudEnabled) {
     try { await cloud.initCloud(); } catch (e) { console.error('Cloud sign-in unavailable', e); }
     cloud.onUser(() => { syncPending(); route(); });

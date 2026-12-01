@@ -1,17 +1,17 @@
-# Putting Glance online with Google Cloud
+# Putting Dryv online with Google Cloud
 
 The app uses **Firebase**, which is Google Cloud's toolkit for apps. Everything below fits Firebase's free plan, so you don't need a credit card. About 10 minutes of clicking.
 
 ## 1. Create the project
 
 1. Go to **console.firebase.google.com** and sign in with your Google account.
-2. Click **Create a project**. Name it `glance` (or `glance-app` if that is taken). It becomes part of your link, like glance-app.web.app.
+2. Click **Create a project**. Name it `dryv` (or `dryv-app` if that is taken). It becomes part of your link, like dryv-app.web.app.
 3. You can turn off Google Analytics. It isn't needed.
 
 ## 2. Add the web app
 
 1. On the project's home page, click the **Web** icon (`</>`).
-2. Nickname: `Glance`. Tick **Also set up Firebase Hosting**.
+2. Nickname: `Dryv`. Tick **Also set up Firebase Hosting**.
 3. Firebase shows a block of code starting `const firebaseConfig = {`. **Copy just that block** and send it to Claude. These settings are not secret. They only say which project the app talks to.
 4. Click through the remaining steps without running any commands.
 
