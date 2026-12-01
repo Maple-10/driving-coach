@@ -1,11 +1,12 @@
 // Offline support: the app and its models are kept on the phone after the
 // first visit, so it opens instantly and works with no signal.
 // Bump VERSION whenever app files change.
-const VERSION = 'v5';
+const VERSION = 'v6';
 const CORE = [
   './', './index.html', './styles.css', './main.js', './config.js', './manifest.webmanifest',
   './lib/analysis.js', './lib/coach.js', './lib/store.js', './lib/drives.js', './lib/cloud.js',
-  './lib/engine.js', './lib/recorder.js', './lib/motion.js', './lib/brand.js', './lib/leaves.js', './icons/icon.svg', './icons/icon-192.png',
+  './lib/engine.js', './lib/recorder.js', './lib/motion.js', './lib/brand.js', './lib/leaves.js', './lib/practice.js', './lib/i18n.js',
+  './practice.css', './icons/icon.svg', './icons/icon-192.png',
 ];
 const HEAVY = [
   './vendor/vision_bundle.mjs', './vendor/wasm/vision_wasm_internal.js', './vendor/wasm/vision_wasm_internal.wasm',

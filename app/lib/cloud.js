@@ -68,6 +68,7 @@ function summaryOf(drive) {
     createdAt: drive.createdAt,
     durationSec: drive.durationSec ?? null,
     source: drive.source,
+    mode: drive.mode || 'practice',
     status: drive.status,
     report: drive.report ?? null,
     hasVideoOnDevice: true,
