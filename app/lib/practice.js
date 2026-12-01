@@ -180,7 +180,8 @@ export function readyVerdict(drives, readinessResult) {
   let run = 0;
   for (const r of mocks) run = r === 'pass' ? run + 1 : 0;
   // A skill still marked "Practise" (or never seen) blocks a yes, even at 85%+.
-  const notReady = (readinessResult?.items || []).filter((i) => i.skill && i.status !== 'ready').length;
+  // 'not-checked' skills (the coach couldn't measure them on these drives) don't count either way.
+  const notReady = (readinessResult?.items || []).filter((i) => i.skill && !['ready', 'not-checked'].includes(i.status)).length;
   const spots = troubleSpots(done).length;
   const items = [
     { key: 'percent', ok: (readinessResult?.percent ?? 0) >= READY_RULES.percent, value: readinessResult?.percent ?? null },

@@ -191,4 +191,9 @@ test('ready verdict needs every line: readiness, 2 mock passes in a row, no trou
   const w = readyVerdict(ok, weak);
   assert.equal(w.ready, false);
   assert.deepEqual(w.items.find((i) => i.key === 'skills'), { key: 'skills', ok: false, value: 1 });
+  // Skills the coach couldn't measure on these drives don't block a yes.
+  const older = readiness(ok);
+  older.items = [...older.items, { skill: 'signal', status: 'not-checked' }];
+  assert.equal(readyVerdict(ok, older).ready, true);
+  assert.equal(todaysFocus(ok, older, { daysToTest: 60 }), null);
 });
