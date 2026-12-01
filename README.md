@@ -2,9 +2,9 @@
 
 **Dryv** is an AI driving coach for Ontario G2 and G road-test prep. The phone's back camera watches the road and the front camera watches the driver. After you park, the app shows **one score**, the **top 3 things to fix**, a **5-second side-by-side replay** of each one, and your **G2 readiness**.
 
-| Home | Drive summary | Replay | G2 readiness |
+| Home (Midnight) | Home (Light) | Drive summary | G2 readiness |
 | --- | --- | --- | --- |
-| ![](docs/screens/app/home.png) | ![](docs/screens/app/summary.png) | ![](docs/screens/app/replay.png) | ![](docs/screens/app/readiness.png) |
+| ![](docs/screens/app/home.png) | ![](docs/screens/app/home-light.png) | ![](docs/screens/app/summary.png) | ![](docs/screens/app/readiness.png) |
 
 ## What's here
 
