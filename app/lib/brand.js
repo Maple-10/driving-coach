@@ -4,7 +4,8 @@
 const f = (n) => n.toFixed(2);
 
 // Dial geometry on a 100 box; the visible mark spans x 22..72, y 16..84.
-export function dialSVG({ pct = 0.72, size = 48, mode = 'full', label = 'Dryv', cls = '' } = {}) {
+let dN = 0; // each 3D Dial gets its own gradient ids
+export function dialSVG({ pct = 0.72, size = 48, mode = 'full', label = 'Dryv', cls = '', depth = false } = {}) {
   const cx = 36, cy = 50, R = 34, stem = 10, ring = 3;
   let ticks = '';
   for (let i = 1; i <= 11; i++) {
@@ -16,12 +17,44 @@ export function dialSVG({ pct = 0.72, size = 48, mode = 'full', label = 'Dryv', 
   const nl = R - ring - 3.2 - 8 - 2.2, tail = 5;
   const p = Math.max(0, Math.min(1, pct ?? 0));
   const deg = 72 - p * 144; // SVG degrees from 3 o'clock: +72 = bottom (0%), -72 = top (100%)
-  return `<svg class="dial ${cls}" viewBox="22 16 50 68" width="${f(size * 50 / 68)}" height="${size}" role="img" aria-label="${label}" style="--needle:${f(deg)}deg">
-    <rect x="${cx - stem}" y="${cy - R}" width="${stem}" height="${2 * R}" fill="currentColor"/>
-    <path d="M${cx} ${cy - R + ring / 2} A${R - ring / 2} ${R - ring / 2} 0 0 1 ${cx} ${cy + R - ring / 2}" fill="none" stroke="currentColor" stroke-width="${ring}"/>
-    <g stroke="currentColor">${ticks}</g>
-    <g class="needle" transform="rotate(${f(deg)} ${cx} ${cy})"><line x1="${cx - tail}" y1="${cy}" x2="${cx + nl}" y2="${cy}" stroke="var(--needle-color, currentColor)" stroke-width="2.6" stroke-linecap="round"/></g>
+  const shell = `<rect x="${cx - stem}" y="${cy - R}" width="${stem}" height="${2 * R}" stroke="none"/>
+    <path d="M${cx} ${cy - R + ring / 2} A${R - ring / 2} ${R - ring / 2} 0 0 1 ${cx} ${cy + R - ring / 2}" fill="none" stroke-width="${ring}"/>`;
+  const body = `${shell}${ticks}`;
+  const needle = (paint) => `<line x1="${cx - tail}" y1="${cy}" x2="${cx + nl}" y2="${cy}" stroke="${paint}" stroke-width="2.6" stroke-linecap="round"/>`;
+  const open = `<svg class="dial ${cls}${depth ? ' dial-3d' : ''}" viewBox="22 16 50 68" width="${f(size * 50 / 68)}" height="${size}" role="img" aria-label="${label}" style="--needle:${f(deg)}deg">`;
+  const turn = `transform="rotate(${f(deg)} ${cx} ${cy})"`;
+  if (!depth) return `${open}
+    <g fill="currentColor" stroke="currentColor">${body}</g>
+    <g class="needle" ${turn}>${needle('var(--needle-color, currentColor)')}</g>
     <circle cx="${cx}" cy="${cy}" r="3.8" fill="var(--needle-color, currentColor)"/>
+  </svg>`;
+  // 3D: the mark is a thick gold plate. Stacked copies make its side wall,
+  // a light-to-shade sheen makes the face look polished, and the needle casts a shadow.
+  const id = `dial3d-${++dN}`, dx = 0.42, dy = 0.6, layers = 6;
+  let side = '';
+  for (let k = layers; k >= 1; k--) side += `<use href="#${id}-s" x="${f(k * dx)}" y="${f(k * dy)}"/>`;
+  return `${open}
+    <defs>
+      <g id="${id}-s">${shell}</g><g id="${id}-t">${ticks}</g><g id="${id}-b">${body}</g>
+      <linearGradient id="${id}-sheen" gradientUnits="userSpaceOnUse" x1="22" y1="16" x2="72" y2="84">
+        <stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".38" stop-color="#fff" stop-opacity=".08"/>
+        <stop offset=".62" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".28"/>
+      </linearGradient>
+      <radialGradient id="${id}-face" gradientUnits="userSpaceOnUse" cx="${cx}" cy="${cy}" r="${R}">
+        <stop offset="0" stop-color="currentColor" stop-opacity=".16"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <path d="M${cx} ${cy - R + ring} A${R - ring} ${R - ring} 0 0 1 ${cx} ${cy + R - ring} Z" fill="url(#${id}-face)"/>
+    <g fill="currentColor" stroke="currentColor">${side}</g>
+    <g fill="#000" stroke="#000" opacity=".42">${side}</g>
+    <use href="#${id}-t" x=".5" y=".75" stroke="#000" opacity=".45"/>
+    <use href="#${id}-b" fill="currentColor" stroke="currentColor"/>
+    <use href="#${id}-b" fill="url(#${id}-sheen)" stroke="url(#${id}-sheen)"/>
+    <g transform="translate(1.1 1.6)" opacity=".38"><g class="needle" ${turn}>${needle('#000')}</g></g>
+    <g class="needle" ${turn}>${needle('var(--needle-color, currentColor)')}${needle(`url(#${id}-sheen)`)}</g>
+    <circle cx="${cx + 0.5}" cy="${cy + 0.7}" r="3.8" fill="#000" opacity=".35"/>
+    <circle cx="${cx}" cy="${cy}" r="3.8" fill="var(--needle-color, currentColor)"/>
+    <circle cx="${cx}" cy="${cy}" r="3.8" fill="url(#${id}-sheen)"/>
   </svg>`;
 }
 
@@ -49,4 +82,4 @@ export const brandHTML = () => `<div class="brand">${dialSVG({ size: 44, mode: '
 
 // The big centred lockup for first impressions (welcome, sign-in): Dial above the wordmark.
 export const brandHeroHTML = ({ dial = 124, word = 38 } = {}) =>
-  `<div class="brand-hero">${dialSVG({ size: dial, mode: 'full', label: '' })}${wordmarkSVG({ height: word, weight: 12.5 })}</div>`;
+  `<div class="brand-hero">${dialSVG({ size: dial, mode: 'full', label: '', depth: true, cls: 'sweep' })}${wordmarkSVG({ height: word, weight: 12.5 })}</div>`;
