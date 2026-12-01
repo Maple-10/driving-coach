@@ -1,0 +1,57 @@
+/* Privacy, Terms and Safety pages. Same Midnight and Champagne look as the
+   app, but plain and readable: these pages must work without the app's JS. */
+:root {
+  --paper: #0E1A2B; --card: #15233A; --ink: #F4EBDD; --muted: #A9A396; --line: #2E3E58; --gold: #D6C29F; --gold-soft: #1D2C45;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --paper: #F4F2EE; --card: #FFFFFF; --ink: #0E1A2B; --muted: #5E6673; --line: #D5CFC4; --gold: #8C6D3F; --gold-soft: #EFE7D8;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="auto"] {
+    --paper: #F4F2EE; --card: #FFFFFF; --ink: #0E1A2B; --muted: #5E6673; --line: #D5CFC4; --gold: #8C6D3F; --gold-soft: #EFE7D8;
+    color-scheme: light;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 16px/1.6 'Figtree', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+main {
+  max-width: 680px; margin: 0 auto;
+  padding: max(20px, env(safe-area-inset-top)) 16px max(40px, env(safe-area-inset-bottom));
+}
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+.back {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px 0 10px;
+  border-radius: 999px; background: var(--card); color: var(--ink); text-decoration: none; font-weight: 600;
+  border: 1px solid var(--line);
+}
+.back svg { width: 20px; height: 20px; }
+.brand { font-weight: 800; letter-spacing: .02em; color: var(--gold); }
+h1 { font-size: 32px; line-height: 1.1; margin: 0 0 6px; font-weight: 800; letter-spacing: -.01em; }
+h2 { font-size: 20px; line-height: 1.25; margin: 32px 0 8px; font-weight: 800; }
+h3 { font-size: 17px; margin: 20px 0 4px; font-weight: 700; }
+p, ul { margin: 0 0 12px; }
+ul { padding-left: 22px; }
+li { margin-bottom: 6px; }
+a { color: var(--gold); }
+.muted { color: var(--muted); }
+.small { font-size: 14px; }
+.summary, .notice {
+  background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 16px 18px; margin: 18px 0;
+}
+.summary h2 { margin-top: 0; }
+.summary ul { margin-bottom: 0; }
+.notice { background: var(--gold-soft); }
+.notice p { margin: 0; }
+table { width: 100%; border-collapse: collapse; margin: 8px 0 16px; font-size: 15px; }
+th, td { text-align: start; vertical-align: top; padding: 10px 8px; border-bottom: 1px solid var(--line); }
+th { font-weight: 700; }
+.table-wrap { overflow-x: auto; }
+nav.legal-links { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 36px; padding-top: 18px; border-top: 1px solid var(--line); }

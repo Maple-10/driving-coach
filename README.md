@@ -44,7 +44,9 @@ All thresholds are in `app/lib/analysis.js` (`DEFAULTS`). They are first guesses
 
 ## Privacy
 
-Videos never leave the phone. The account stores the score, mistakes and the drive's measurements (speed, head angle, picture movement; no images) so progress follows the user and so the rules can be tuned later.
+Videos never leave the phone. The account stores the score, mistakes and the drive's measurements (GPS route points with speed and heading, head angle, picture movement; no images or sound) so progress follows the user and so the rules can be tuned later. People can delete a drive, or their whole account and its data (Settings, Delete account).
+
+The Privacy Policy, Terms of Use and Driving safety pages are `app/privacy.html`, `app/terms.html` and `app/safety.html` (also served at `/privacy`, `/terms`, `/safety`). They are drafts written from the code on 2026-12-01 and need a lawyer's review before launch. If what the app collects or syncs changes, update `privacy.html` in the same change.
 
 ## Running it locally
 

@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Privacy Policy · Dryv</title>
+<meta name="description" content="How Dryv handles your videos, location and account information.">
+<meta name="theme-color" content="#0E1A2B">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="legal.css">
+</head>
+<!-- Draft written 2026-12-01 from the app's code. Have a Canadian privacy lawyer review it before launch. -->
+<body>
+<main>
+  <div class="bar">
+    <a class="back" href="./"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>Back to Dryv</span></a>
+    <span class="brand">DRYV</span>
+  </div>
+  <div class="notice" id="lang-note" hidden><p></p></div>
+
+  <h1>Privacy Policy</h1>
+  <p class="muted">Last updated: December 1, 2026</p>
+
+  <p>Dryv ("Dryv", "we", "us") is a driving-practice coach for the Ontario G2 and G road tests. This policy explains what information the Dryv app and website (dryv.ca) handle, where it is kept, and the choices you have. We follow Canada's <em>Personal Information Protection and Electronic Documents Act</em> (PIPEDA).</p>
+
+  <section class="summary" aria-labelledby="short">
+    <h2 id="short">The short version</h2>
+    <ul>
+      <li><strong>Your drive videos stay on your phone.</strong> We never receive them, or any sound.</li>
+      <li><strong>The coaching runs on your phone.</strong> Your videos, sound and motion sensors are checked by AI models that run on the phone itself, not on our servers.</li>
+      <li><strong>Your account stores your results and each drive's measurements</strong>, including the GPS route of the drive, so your progress follows you to a new phone. No pictures.</li>
+      <li><strong>Location is used only when you set up or record a drive</strong>, or when you tap to save your test centre's location. Dryv doesn't track you in the background and doesn't show your location to anyone else.</li>
+      <li>No ads, no tracking or analytics tools, and we don't sell your information.</li>
+      <li>You can delete any drive, or your whole account, from inside the app.</li>
+    </ul>
+  </section>
+
+  <h2>1. What stays on your phone only</h2>
+  <p>This information is saved in the app's storage on your phone (the browser's storage for the web app). It is not sent to us.</p>
+  <ul>
+    <li><strong>Drive videos</strong> from the back camera (the road) and, when your phone allows it, the front camera (you). They may show passengers, other drivers, pedestrians and licence plates. Videos you add with "Upload videos" are copied into the app's storage on your phone, not uploaded to us.</li>
+    <li><strong>Sound, for your turn signal.</strong> Dryv listens for the tick of your turn signal. In the browser version, it listens to the microphone during the drive but does not record sound: it keeps only a click-loudness number for each instant while listening, and saves only when your signal was on. In the Dryv phone app, the road video includes sound, which stays on your phone with the video. Sound in videos you add with "Upload videos" is checked on the phone the same way.</li>
+    <li><strong>Motion sensors.</strong> During a drive, Dryv reads the phone's gyroscope and accelerometer to find turns and lane changes. These readings stay on your phone.</li>
+    <li><strong>Your face, during checking.</strong> To see whether you checked your blind spot, a face-tracking model on your phone finds your face in each frame and works out which way your head is turned. Only the head-turn angle is kept. The face points and pictures are not saved or sent anywhere. The 10-second shoulder check uses the front camera live and records nothing.</li>
+    <li><strong>Your test details</strong>: the test date and DriveTest centre name you type in, and the centre's location if you tap "I'm at the centre now".</li>
+    <li><strong>App settings</strong>: language, look (theme), and a record of when you agreed to record while driving.</li>
+  </ul>
+  <p>Anyone who can unlock your phone and open Dryv can watch these videos, so keep your phone locked. Deleting a drive in the app deletes its videos. Removing the app or clearing the browser's data for dryv.ca deletes everything on the phone.</p>
+
+  <h2>2. What your account stores</h2>
+  <p>You need an account to use Dryv. When you sign in, we keep the following in our database (Google Firebase).</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Information</th><th scope="col">Why</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Sign-in details.</strong> Your email address. With "Continue with Google", Google also shares your name, profile photo link and Google account ID. Your password is handled by Google's sign-in service and we never see it.</td><td>To create your account and sign you in.</td></tr>
+      <tr><td><strong>Drive results.</strong> Date, time and length of each drive, whether it was a practice drive or mock test, your score, the result of each check (such as shoulder and mirror checks, signals, full stops, following distance, speed against the posted limit and braking), distance driven, and where each checked moment happened (rounded to about 10 metres).</td><td>To show your score, readiness, streaks, badges and trouble spots on any phone you sign in on.</td></tr>
+      <tr><td><strong>Drive measurements.</strong> Numbers recorded during the drive: GPS points along your route (latitude, longitude, accuracy, speed and direction, about once a second), your head-turn angle over time, how much the road picture moved, and stop-sign detection results. No images or sound.</td><td>So your drives can be re-checked if we improve the coach, and to improve how accurately Dryv detects turns, stops and shoulder checks (see section 5).</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>3. Location (GPS)</h2>
+  <p>Dryv uses your phone's GPS to measure your speed (for example, whether you came to a full stop), to detect turns, and to remember where mistakes happened so it can show you trouble spots.</p>
+  <ul>
+    <li><strong>When:</strong> only while the "Check your view" screen is open (to show whether GPS is working; nothing is saved), while you record a drive, and once when you tap "I'm at the centre now". Dryv does not use your location at any other time and does not run in the background.</li>
+    <li><strong>What is saved:</strong> the route points of each recorded drive, kept on your phone and in your account (section 2). Your test centre's location stays on your phone.</li>
+    <li><strong>Speed limits:</strong> to compare your speed with the posted limit, the app downloads speed-limit map pieces (from OpenStreetMap) for each area of about 2 km by 2 km that you drove through. They come from Dryv's own website, so our web host can see which areas' pieces were requested, but not your exact position or route.</li>
+    <li><strong>Who sees it:</strong> only you. Dryv is not a social or navigation app: it does not share your live location, report traffic, or show you to other users.</li>
+    <li><strong>Your choice:</strong> you can say no to location, or turn it off later in your phone or browser settings. Dryv still works, but stops are judged from the video only and trouble spots won't show.</li>
+  </ul>
+
+  <h2>4. Camera, microphone and motion permissions</h2>
+  <p>Your phone asks before Dryv can use the cameras, microphone, location or motion sensors, and you can say no or change your mind in your phone or browser settings. Without the cameras Dryv can't record a drive. Without the microphone, signals aren't checked. Without motion sensors, turns and lane changes are found from GPS and video instead.</p>
+
+  <h2>5. How we use your information</h2>
+  <ul>
+    <li>To run the coach: score drives, show replays, track readiness and progress.</li>
+    <li>To keep your results in sync when you change or add phones.</li>
+    <li>To send account emails you ask for, such as a password reset.</li>
+    <li>To improve Dryv. We may study drive measurements to tune and train Dryv's detection, for example the speed that counts as a full stop. We use measurements only, never video, and we don't use your email or name for this.</li>
+    <li>To keep the service secure and to meet legal obligations.</li>
+  </ul>
+  <p>We don't use your information for advertising and we don't sell or rent it. If we ever want to use it for a purpose not described here, we will ask you first.</p>
+
+  <h2>6. Sharing your progress</h2>
+  <p>"Share progress" writes a short update for your supervising driver, parent or instructor: your readiness, streaks, last mock test result, test date, what to watch for, and links to your trouble spots on Google Maps. It never includes video. Dryv doesn't send it. It opens your phone's share options and you choose who gets it. Once shared, it is in that person's hands, including the map links, which show places you have driven.</p>
+  <p>Opening a trouble spot "Map" link, or the DriveTest link, takes you to Google Maps or DriveTest's website, which have their own privacy policies.</p>
+
+  <h2>7. Service providers and where information is kept</h2>
+  <p>We use Google's Firebase services to run Dryv:</p>
+  <ul>
+    <li><strong>Firebase Hosting</strong> serves the app and website. Like any web server, it receives your IP address and browser details when you visit.</li>
+    <li><strong>Firebase Authentication</strong> handles sign-in. Google may store and process sign-in information in the United States and other countries.</li>
+    <li><strong>Cloud Firestore</strong> stores your drive results and measurements, in Google's Toronto data centre region.</li>
+    <li><strong>Google Fonts</strong> supplies the app's typeface, so your browser contacts Google's servers to download it.</li>
+  </ul>
+  <p>Google handles this information under its contracts with us and its own privacy terms. Information held outside Canada may be accessed by courts and authorities there under local law. We may also disclose information where the law requires it, or to protect someone's safety. If Dryv is ever sold or merged, your information would move with it under this policy, and we would tell you.</p>
+  <p>People who run Dryv can access the database when needed to run, fix or improve the service. We keep that access limited.</p>
+
+  <h2>8. How long we keep it</h2>
+  <ul>
+    <li>Drive results and measurements: until you delete the drive or your account.</li>
+    <li>Sign-in details: until you delete your account.</li>
+    <li>Information on your phone: until you delete it, remove the app, or clear its data.</li>
+  </ul>
+  <p>When you delete something, it is removed from our database right away. Google's systems may take a limited time to remove it completely from their backups and logs. Improvements to Dryv's detection that were already made using measurements are not undone, but they don't contain your name, email or videos.</p>
+
+  <h2>9. Your choices and rights</h2>
+  <ul>
+    <li><strong>Delete a drive:</strong> open the drive and delete it. This removes it from your phone and your account.</li>
+    <li><strong>Delete your account:</strong> Settings, then "Delete account". This deletes your sign-in and all drive data in your account. You can also choose to delete the drives on the phone.</li>
+    <li><strong>Access or correct:</strong> you can ask us for a copy of the personal information we hold about you, or to correct it, by emailing <a href="mailto:privacy@dryv.ca">privacy@dryv.ca</a>. We will reply within 30 days.</li>
+    <li><strong>Withdraw consent:</strong> you can stop using the camera or location at any time in your phone settings, or stop using Dryv and delete your account.</li>
+    <li><strong>Complain:</strong> if you're not satisfied with our answer, you can contact the <a href="https://www.priv.gc.ca/" target="_blank" rel="noopener">Office of the Privacy Commissioner of Canada</a>.</li>
+  </ul>
+
+  <h2>10. Security</h2>
+  <p>Information travels to and from Dryv over encrypted connections (HTTPS). Our database only lets each signed-in person read and change their own drives. No system is perfectly secure, so we can't promise that information will never be accessed without permission. If a breach creates a real risk of significant harm, we will tell you and the Privacy Commissioner as the law requires.</p>
+
+  <h2>11. Other people in your videos</h2>
+  <p>Your videos can capture passengers and people outside the car. They stay on your phone. Tell anyone riding with you that the phone is recording, and don't share videos of other people in ways that break the law or their privacy.</p>
+
+  <h2>12. Age</h2>
+  <p>Dryv is for people preparing for an Ontario driving test, so you must be at least 16. If you are under 18, please review this policy with a parent or guardian. We don't knowingly collect information from children under 16. If you believe a child under 16 has an account, contact us and we will delete it.</p>
+
+  <h2>13. Changes to this policy</h2>
+  <p>If we change this policy, we'll update the date at the top. If a change affects how your information is used in an important way, we'll tell you in the app before it takes effect.</p>
+
+  <h2>14. Contact</h2>
+  <p>Questions or requests about privacy: <a href="mailto:privacy@dryv.ca">privacy@dryv.ca</a>.</p>
+
+  <nav class="legal-links small" aria-label="Legal">
+    <a href="terms.html" data-keep>Terms of Use</a>
+    <a href="safety.html" data-keep>Driving safety</a>
+  </nav>
+</main>
+<script type="module" src="legal.js"></script>
+</body>
+</html>
