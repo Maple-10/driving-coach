@@ -1,6 +1,6 @@
 {
-  "name": "Driving coach",
-  "short_name": "Coach",
+  "name": "Glance",
+  "short_name": "Glance",
   "description": "An AI driving coach for the Ontario G2 and G road tests.",
   "start_url": "./",
   "scope": "./",

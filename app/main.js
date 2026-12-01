@@ -1,4 +1,4 @@
-// Driving coach app: screens and navigation. Plain JavaScript, no build step.
+// Glance app: screens and navigation. Plain JavaScript, no build step.
 import { local, newId, askPersistentStorage } from './lib/store.js';
 import * as cloud from './lib/cloud.js';
 import { saveDrive, listDrives, getDrive, deleteDrive, syncPending } from './lib/drives.js';
@@ -107,7 +107,7 @@ const screens = {};
 
 screens.welcome = async () => {
   const root = render(`
-    <div class="brand"><span class="mark"></span>Driving coach</div>
+    <div class="brand"><span class="mark"></span>Glance</div>
     <div class="stack" style="gap:10px;margin-top:8px">
       <h1>Pass your G2 with fewer surprises.</h1>
       <p class="muted">Your phone watches the road and you, then shows the few things that matter most for the Ontario road test.</p>
@@ -137,7 +137,7 @@ screens.signin = async () => {
   let mode = 'in';
   const draw = (err = '') => {
     const root = render(`
-      <div class="brand"><span class="mark"></span>Driving coach</div>
+      <div class="brand"><span class="mark"></span>Glance</div>
       <div class="stack" style="gap:8px">
         <h1>${mode === 'in' ? 'Sign in' : 'Create your account'}</h1>
         <p class="muted">Your account keeps your scores and G2 progress safe if you change phones.</p>
@@ -190,7 +190,7 @@ screens.home = async () => {
   const r = readiness(done);
   const last = done[0];
   const root = render(`
-    ${topBar(null, '', `<button class="icon-btn right" data-go="#/settings" aria-label="Settings">${I.gear}</button>`)}
+    <div class="top"><div class="brand"><span class="mark"></span>Glance</div><button class="icon-btn right" data-go="#/settings" aria-label="Settings">${I.gear}</button></div>
     <div class="stack" style="gap:4px">
       <p class="eyebrow">${esc(partOfDay())}</p>
       <h1>${done.length ? 'Ready when you are.' : 'Let\'s do your first drive.'}</h1>
