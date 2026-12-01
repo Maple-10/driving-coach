@@ -43,7 +43,7 @@ jobs:
           retention-days: 30
 
   ios:
-    runs-on: macos-15
+    runs-on: macos-26   # Capacitor 8 needs Xcode 26
     timeout-minutes: 40
     defaults:
       run:
