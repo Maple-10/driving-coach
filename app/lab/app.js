@@ -1,8 +1,8 @@
-import { FilesetResolver, FaceLandmarker, ObjectDetector } from './vendor/vision_bundle.mjs';
+import { FilesetResolver, FaceLandmarker, ObjectDetector } from '../vendor/vision_bundle.mjs';
 import {
   DEFAULTS, yawFromLandmarks, detectHeadChecks, detectManeuvers, detectStops,
   findMissedChecks, motionScore, horizontalShift,
-} from './analysis.js';
+} from '../lib/analysis.js';
 
 const SAMPLE_EVERY = 0.25; // seconds between analysed frames (4 per second)
 const SMALL_W = 160, SMALL_H = 90;
@@ -38,13 +38,13 @@ async function fetchModel(path) {
 async function loadModels() {
   if (models) return models;
   setStatus('Loading the face and stop-sign models (about 9 MB, first time only)…', 0);
-  const fileset = await FilesetResolver.forVisionTasks(new URL('./vendor/wasm', location.href).href);
+  const fileset = await FilesetResolver.forVisionTasks(new URL('../vendor/wasm', location.href).href);
   const face = await FaceLandmarker.createFromOptions(fileset, {
-    baseOptions: { modelAssetBuffer: await fetchModel('./models/face_landmarker.task') },
+    baseOptions: { modelAssetBuffer: await fetchModel('../models/face_landmarker.task') },
     runningMode: 'VIDEO', numFaces: 1,
   });
   const objects = await ObjectDetector.createFromOptions(fileset, {
-    baseOptions: { modelAssetBuffer: await fetchModel('./models/efficientdet_lite0.tflite') },
+    baseOptions: { modelAssetBuffer: await fetchModel('../models/efficientdet_lite0.tflite') },
     runningMode: 'VIDEO', scoreThreshold: 0.3, categoryAllowlist: ['stop sign'], maxResults: 3,
   });
   models = { face, objects };

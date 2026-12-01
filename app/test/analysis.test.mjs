@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   detectHeadChecks, detectManeuvers, detectStops, findMissedChecks,
   yawFromLandmarks, horizontalShift, motionScore,
-} from '../analysis.js';
+} from '../lib/analysis.js';
 
 const STEP = 0.25;
 const times = (secs) => Array.from({ length: Math.round(secs / STEP) }, (_, i) => +(i * STEP).toFixed(2));

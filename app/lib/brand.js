@@ -1,0 +1,47 @@
+// Dryv brand marks, drawn as SVG (no font, no images).
+// The Dial: a D whose curve is a gauge. Its needle shows G2 readiness.
+
+const f = (n) => n.toFixed(2);
+
+// Dial geometry on a 100 box; the visible mark spans x 22..72, y 16..84.
+export function dialSVG({ pct = 0.72, size = 48, mode = 'full', label = 'Dryv', cls = '' } = {}) {
+  const cx = 36, cy = 50, R = 34, stem = 10, ring = 3;
+  let ticks = '';
+  for (let i = 1; i <= 11; i++) {
+    const major = i % 3 === 0;
+    if (mode === 'major' && !major) continue;
+    const a = (90 - i * 15) * Math.PI / 180, r1 = R - ring - 3.2, l = major ? 8 : 4.2;
+    ticks += `<line x1="${f(cx + r1 * Math.cos(a))}" y1="${f(cy + r1 * Math.sin(a))}" x2="${f(cx + (r1 - l) * Math.cos(a))}" y2="${f(cy + (r1 - l) * Math.sin(a))}" stroke-width="${major ? 2.6 : 1.5}"/>`;
+  }
+  const nl = R - ring - 3.2 - 8 - 2.2, tail = 5;
+  const p = Math.max(0, Math.min(1, pct ?? 0));
+  const deg = 72 - p * 144; // SVG degrees from 3 o'clock: +72 = bottom (0%), -72 = top (100%)
+  return `<svg class="dial ${cls}" viewBox="22 16 50 68" width="${f(size * 50 / 68)}" height="${size}" role="img" aria-label="${label}" style="--needle:${f(deg)}deg">
+    <rect x="${cx - stem}" y="${cy - R}" width="${stem}" height="${2 * R}" fill="currentColor"/>
+    <path d="M${cx} ${cy - R + ring / 2} A${R - ring / 2} ${R - ring / 2} 0 0 1 ${cx} ${cy + R - ring / 2}" fill="none" stroke="currentColor" stroke-width="${ring}"/>
+    <g stroke="currentColor">${ticks}</g>
+    <g class="needle" transform="rotate(${f(deg)} ${cx} ${cy})"><line x1="${cx - tail}" y1="${cy}" x2="${cx + nl}" y2="${cy}" stroke="var(--needle-color, currentColor)" stroke-width="2.6" stroke-linecap="round"/></g>
+    <circle cx="${cx}" cy="${cy}" r="3.8" fill="var(--needle-color, currentColor)"/>
+  </svg>`;
+}
+
+// Custom DRYV capitals: one stroke weight, the R's leg on the V's angle.
+export function wordmarkSVG({ height = 18, label = 'Dryv' } = {}) {
+  const H = 100, w = 10.5, h = w / 2, track = 46;
+  const glyphs = {
+    D: () => { const R = (H - w) / 2, d = 10; return [`<path d="M${h} ${-H} V${2 * H}"/><path d="M${h} ${h} H${d} A${R} ${R} 0 0 1 ${d} ${H - h} H${h}"/>`, d + R + h]; },
+    R: () => { const r = 27 - h, bx = 24, by = h + 2 * r, lx = bx - h * 0.2, s = 0.36; return [`<path d="M${h} ${-H} V${2 * H}"/><path d="M${h} ${h} H${bx} A${r} ${r} 0 0 1 ${bx} ${by} H${h}"/><path d="M${lx} ${by - 2} L${f(lx + (150 - by) * s)} 150"/>`, Math.max(bx + r + h, lx + (H - by) * s + h)]; },
+    Y: () => { const W = 62, j = 50; return [`<path d="M${-W * 0.2} ${-j * 0.4} L${W / 2} ${j} L${W * 1.2} ${-j * 0.4}" stroke-linejoin="miter" stroke-miterlimit="30"/><path d="M${W / 2} ${j} V${2 * H}"/>`, W]; },
+    V: () => { const W = 66; return [`<path d="M${-W * 0.25} ${-H * 0.5} L${W / 2} ${H} L${W * 1.25} ${-H * 0.5}" stroke-linejoin="miter" stroke-miterlimit="30"/>`, W]; },
+  };
+  let x = 0, inner = '';
+  for (const ch of 'DRYV') { const [g, adv] = glyphs[ch](); inner += `<g transform="translate(${f(x)} 0)">${g}</g>`; x += adv + track; }
+  x -= track;
+  const vw = x + 2 * w;
+  return `<svg class="wordmark" viewBox="${-w} 0 ${f(vw)} ${H}" width="${f(height * vw / H)}" height="${height}" role="img" aria-label="${label}">
+    <clipPath id="wm-clip"><rect x="${-w * 4}" y="0" width="${f(vw + w * 8)}" height="${H}"/></clipPath>
+    <g clip-path="url(#wm-clip)" fill="none" stroke="currentColor" stroke-width="${w}">${inner}</g></svg>`;
+}
+
+// The small lockup used in the top bar.
+export const brandHTML = () => `<div class="brand">${dialSVG({ size: 30, mode: 'major', label: '' })}${wordmarkSVG({ height: 16 })}</div>`;
