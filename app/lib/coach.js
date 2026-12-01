@@ -9,7 +9,7 @@ import {
 // as a serious error on the Ontario test.
 export const PENALTY = { 'check-lane': 6, 'check-turn': 6, stop: 10 };
 
-const SKILL_COPY = {
+export const SKILL_COPY = {
   'check-lane': {
     title: 'Shoulder check before lane changes',
     tip: 'Mirror, signal, then a quick look over your shoulder before you steer.',
@@ -57,7 +57,7 @@ export function toEvents(findings) {
       t: c.t, skill, ok: c.checked,
       title: c.checked ? `${what}: shoulder check seen` : `${what}: no shoulder check`,
       detail: c.checked ? `You turned your head at ${fmtTime(c.checkAt)}.` : 'No head turn in the 5 seconds before.',
-      side: c.direction || '',
+      side: c.direction || '', kind: c.kind, direction: c.direction || null, checkAt: c.checkAt ?? null,
     });
   }
   for (const s of findings.stops) {
@@ -65,7 +65,7 @@ export function toEvents(findings) {
     if (s.fullStop) detail = `Stopped for about ${s.stoppedFor.toFixed(1)} s.`;
     else if (s.lowestKmh != null) detail = `Rolled through at ${s.lowestKmh} km/h.`;
     else detail = 'The car kept moving past the sign.';
-    events.push({ t: s.t, skill: 'stop', ok: s.fullStop, title: s.fullStop ? 'Stop sign: full stop' : 'Stop sign: rolling stop', detail, kmh: s.lowestKmh });
+    events.push({ t: s.t, skill: 'stop', ok: s.fullStop, title: s.fullStop ? 'Stop sign: full stop' : 'Stop sign: rolling stop', detail, kmh: s.lowestKmh, stoppedFor: s.fullStop ? +s.stoppedFor.toFixed(1) : null });
   }
   return events.sort((a, b) => a.t - b.t).map((e, i) => ({ ...e, id: i }));
 }
@@ -73,7 +73,7 @@ export function toEvents(findings) {
 // The drive report: score, top 3 fixes, what went well.
 export function buildReport(samples, meta = {}) {
   const findings = findAll(samples);
-  const events = toEvents(findings);
+  const events = placeEvents(toEvents(findings), samples.gps);
   const bySkill = {};
   for (const e of events) {
     const s = (bySkill[e.skill] ||= { skill: e.skill, total: 0, missed: 0, events: [] });
@@ -86,7 +86,7 @@ export function buildReport(samples, meta = {}) {
     .filter((s) => s.missed > 0)
     .sort((a, b) => b.missed * PENALTY[b.skill] - a.missed * PENALTY[a.skill])
     .slice(0, 3)
-    .map((s) => ({ ...SKILL_COPY[s.skill], skill: s.skill, eventIds: s.events, summary: fixSummary(s, events) }));
+    .map((s) => ({ ...SKILL_COPY[s.skill], skill: s.skill, eventIds: s.events, summary: fixSummary(s, events), missed: s.missed, total: s.total, maxKmh: maxKmh(s, events) }));
 
   const wentWell = Object.values(bySkill).filter((s) => s.missed === 0)
     .map((s) => wellSummary(s));
@@ -101,6 +101,26 @@ export function buildReport(samples, meta = {}) {
     km: samples.gps ? Math.round(distanceKm(samples.gps) * 10) / 10 : null,
     durationSec: meta.durationSec ?? null,
   };
+}
+
+function maxKmh(s, events) {
+  const kmh = s.events.map((id) => events[id].kmh).filter((k) => k != null);
+  return kmh.length ? Math.max(...kmh) : null;
+}
+
+// Where each moment happened (nearest GPS fix within 3 s), so repeat mistakes
+// at the same corner can be found later. Rounded to about 10 m.
+export function placeEvents(events, gps) {
+  if (!gps?.length) return events;
+  return events.map((e) => {
+    let best = null, bd = 3;
+    for (const g of gps) {
+      if (g.lat == null) continue;
+      const d = Math.abs(g.t - e.t);
+      if (d < bd) { best = g; bd = d; }
+    }
+    return best ? { ...e, lat: +best.lat.toFixed(4), lng: +best.lng.toFixed(4) } : e;
+  });
 }
 
 function fixSummary(s, events) {
