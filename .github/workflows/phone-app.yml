@@ -58,6 +58,9 @@ jobs:
       - name: Compile for iPhone (no signing)
         working-directory: native/ios/App
         run: |
-          xcodebuild -project App.xcodeproj -scheme App -configuration Debug \
+          # a fresh package folder avoids a known Swift Package Manager cache clash on the runners
+          rm -rf ~/Library/Caches/org.swift.swiftpm
+          xcodebuild -project App.xcodeproj -scheme App -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" -resolvePackageDependencies
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" \
             -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build | tail -40
           exit ${PIPESTATUS[0]}
