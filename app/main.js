@@ -479,13 +479,16 @@ screens.analyse = async (id) => {
       const file = videos.native ? videos.audio : videos.driver || videos.road;
       try { drive.signal = file && await signalFromVideoFile(typeof file === 'string' ? await (await fetch(file)).blob() : file); } catch { drive.signal = null; }
     }
-    let speedTiles = null;
+    let speedTiles = null, signals = null;
     if (drive.gps?.length) {
       const { loadSpeedTiles } = await import('./lib/capture/gps.js');
-      // the phone app has no copy of the tiles: fetch them from Dryv's site
-      speedTiles = await loadSpeedTiles(drive.gps, ...(isNativeApp() ? ['https://dryv.ca/speed/'] : []));
+      const { loadSignals } = await import('./lib/capture/route.js');
+      // the phone app has no copy of the map pieces: fetch them from Dryv's site
+      const site = isNativeApp() ? 'https://dryv.ca/' : new URL('./', location.href).href;
+      [speedTiles, signals] = await Promise.all([loadSpeedTiles(drive.gps, new URL('speed/', site)), loadSignals(drive.gps, new URL('signals/', site))]);
     }
-    drive.report = buildReport({ ...drive.samples, engine: samples.engine, gps: drive.gps, imu: drive.imu, signal: drive.signal, speedTiles }, { durationSec: drive.durationSec });
+    drive.report = buildReport({ ...drive.samples, engine: samples.engine, gps: drive.gps, imu: drive.imu, signal: drive.signal, speedTiles, signals }, { durationSec: drive.durationSec });
+    if (drive.verdicts) drive.report = applyFeedback(drive.report, drive.verdicts);
     drive.status = 'done';
     await saveDrive(drive);
     if (alive) go(`#/drive/${id}`);
@@ -649,16 +652,16 @@ screens.replay = async (id, which) => {
   const playBtn = root.querySelector('#play');
   let raf = null, playing = false;
   const update = () => {
-    const t = rv.currentTime;
-    pos.style.left = pct(t);
-    const k = speedNear(t);
+    const now = rv.currentTime; // not `t`: that's the translator
+    pos.style.left = pct(now);
+    const k = speedNear(now);
     if (k != null) { kmhEl.hidden = false; kmhEl.textContent = t('{n} km/h', { n: Math.round(k) }); }
     if (headEl) {
-      const s = yawAt(t);
-      const turned = heads.some((h) => t >= h.start - 0.15 && t <= h.end + 0.15);
+      const s = yawAt(now);
+      const turned = heads.some((h) => now >= h.start - 0.15 && now <= h.end + 0.15);
       headEl.textContent = turned ? t('Head: shoulder check') : s?.yaw == null ? t('Head: out of view') : t('Head: facing forward');
     }
-    if (t >= to) { stop(); return; }
+    if (now >= to) { stop(); return; }
     if (playing) raf = requestAnimationFrame(update);
   };
   const stop = () => { playing = false; rv.pause(); dv?.pause(); cancelAnimationFrame(raf); playBtn.innerHTML = I.play; playBtn.setAttribute('aria-label', t('Play')); };
@@ -782,6 +785,7 @@ screens.readiness = async () => {
         </div>`).join('')}
     </div>
     <p class="muted small">${t('"Not checked yet" items are on the test but the coach can\'t judge them from video yet. Practise them with a supervising driver. Freeway driving is on the G test, not the G2.')}</p>
+    <p class="muted small">${t('Curves, intersections, three-point turns, roadside stops, residential streets and business areas count toward your readiness once the coach has seen them on a drive. Street types and traffic lights come from OpenStreetMap.')}</p>
   `);
   wireCommon(root);
   requestAnimationFrame(() => requestAnimationFrame(() => { root.querySelector('#fill').style.width = `${r.percent ?? 0}%`; }));
@@ -893,6 +897,9 @@ function fixSummary(f, rep) {
   if (f.skill === 'eyes') return t('Eyes down for 2 s or more {n} times.', { n: f.missed });
   if (f.skill === 'speed') return t('Over the limit {n} times.', { n: f.missed });
   if (f.skill === 'braking') return t('Hard stops: {n}.', { n: f.missed });
+  if (f.skill === 'curve') return t('Too fast in {m} of {n} curves.', { m: f.missed, n: f.total });
+  if (f.skill === 'threepoint') return t('No look around in {m} of {n} three-point turns.', { m: f.missed, n: f.total });
+  if (f.skill === 'intersection') return t('No look left and right at {m} of {n} intersections.', { m: f.missed, n: f.total });
   const label = { 'check-lane': t('Lane changes'), 'check-turn': t('Turns'), stop: t('Stop signs'), mirror: t('Mirror checks'), signal: t('Signals') }[f.skill];
   let s = t('{label}: missed {m} of {n}.', { label, m: f.missed, n: f.total });
   if (f.skill === 'stop' && f.maxKmh != null) s += ` ${t('Rolled through at up to {n} km/h.', { n: f.maxKmh })}`;
@@ -903,13 +910,15 @@ function wentWell(rep) {
   const good = Object.entries(rep.counts || {}).filter(([, c]) => c.total && !c.missed);
   if (!good.length) return '';
   const name = { 'check-lane': t('shoulder checks on lane changes'), 'check-turn': t('shoulder checks on turns'), stop: t('full stops at stop signs'),
-    mirror: t('mirror checks'), signal: t('signals'), following: t('a safe gap'), eyes: t('eyes on the road'), speed: t('speed limits'), braking: t('smooth braking') };
+    mirror: t('mirror checks'), signal: t('signals'), following: t('a safe gap'), eyes: t('eyes on the road'), speed: t('speed limits'), braking: t('smooth braking'),
+    curve: t('curves'), threepoint: t('three-point turns'), intersection: t('intersections'), roadside: t('roadside stops'), residential: t('residential streets'), business: t('business areas') };
   return `<p class="muted">${esc(t('Went well: {list}.', { list: good.map(([k, c]) => `${name[k]} (${c.total}/${c.total})`).join(', ') }))}</p>`;
 }
 
 function trackLabel(e) {
   const k = e.kind || (e.skill === 'stop' ? 'stop' : e.skill === 'check-turn' ? 'turn' : 'lane');
-  return { turn: t('Turn'), lane: t('Lane change'), stop: t('Stop sign'), following: t('Following distance'), eyes: t('Eyes on the road'), speed: t('Speed limits'), braking: t('Smooth braking') }[k] || '';
+  return { turn: t('Turn'), lane: t('Lane change'), stop: t('Stop sign'), following: t('Following distance'), eyes: t('Eyes on the road'), speed: t('Speed limits'), braking: t('Smooth braking'),
+    curve: t('Curves'), threepoint: t('Three-point turn'), roadside: t('Roadside stop'), intersection: t('Through intersections') }[k] || '';
 }
 
 function eventTitle(e) {
@@ -917,6 +926,10 @@ function eventTitle(e) {
   if (e.kind === 'eyes') return t('Eyes off the road');
   if (e.kind === 'speed') return t('Over the speed limit');
   if (e.kind === 'braking') return t('Hard braking');
+  if (e.kind === 'curve') return e.ok ? t('Curve: steady speed') : t('Curve: too fast');
+  if (e.kind === 'threepoint') return e.ok ? t('Three-point turn: looked around') : t('Three-point turn: no look around');
+  if (e.kind === 'roadside') return e.ok ? t('Roadside stop: done right') : t('Roadside stop: a step missed');
+  if (e.kind === 'intersection') return e.ok ? t('Intersection: looked both ways') : t('Intersection: no look left and right');
   if (e.skill === 'stop') return e.ok ? t('Stop sign: full stop') : t('Stop sign: rolling stop');
   if (!e.kind) return e.title;
   const what = e.kind === 'turn'
@@ -941,6 +954,10 @@ function eventDetail(e) {
   if (e.kind === 'eyes') return t('Looked down for {n} s while moving.', { n: e.durSec });
   if (e.kind === 'speed') return t('Up to {kmh} km/h in a {limit} km/h zone.', { kmh: e.kmh, limit: e.limit }) + ' (© OpenStreetMap)';
   if (e.kind === 'braking') return t('Slowed at {g} g. Look further ahead and brake earlier and more gently.', { g: e.g });
+  if (e.kind === 'curve') return e.ok ? t('Took the curve at up to {n} km/h.', { n: e.kmh }) : t('Up to {n} km/h in the curve, pulling {g} g sideways.', { n: e.kmh, g: e.g });
+  if (e.kind === 'threepoint') return e.ok ? t('Looked around before every move ({n} moves).', { n: e.moves }) : t('No look around before one of the moves.');
+  if (e.kind === 'roadside') return e.ok ? t('Signalled in and out, and checked before pulling back out.') : t('Missed a signal or shoulder check pulling in or out.');
+  if (e.kind === 'intersection') return e.ok ? t('Looked left and right before going through.') : t('Went through the lights without looking left and right.');
   if (e.parts) {
     const bits = [];
     for (const p of e.parts) {
@@ -969,7 +986,8 @@ function scoreChip(d, named = false) {
   return `<span class="drive-score"${named ? ` style="view-transition-name:score-${esc(d.id)}"` : ''}>${d.report.score ?? '–'}</span>`;
 }
 
-const skillShort = (k) => ({ 'check-turn': t('Shoulder check on a turn'), 'check-lane': t('Shoulder check on a lane change'), stop: t('Full stop at a stop sign') }[k]);
+const skillShort = (k) => ({ 'check-turn': t('Shoulder check on a turn'), 'check-lane': t('Shoulder check on a lane change'), stop: t('Full stop at a stop sign'),
+  curve: t('Steady speed in a curve'), threepoint: t('Look around in a three-point turn'), intersection: t('Look both ways at an intersection') }[k]);
 const verdictWord = (v) => ({ pass: t('Pass'), fail: t('Fail'), incomplete: t('Not enough to grade') }[v]);
 const marksText = (n) => (n === 0 ? t('No marks') : n === 1 ? t('1 mark') : t('{n} marks', { n }));
 
@@ -995,7 +1013,7 @@ function mockCard(v, drive, canWatch) {
         </div>`).join('')}
       </div>
     </div>
-    <p class="muted small">${t("This is Dryv's practice rule, not the official marking sheet. A rolling stop fails, and so do 3 or more missed shoulder checks. The real test also has a roadside stop, parallel parking and a three-point turn, which the coach can't grade yet.")}</p>`;
+    <p class="muted small">${t("This is Dryv's practice rule, not the official marking sheet. A rolling stop fails, and so do 3 or more missed shoulder checks. The real test also has parallel parking, which the coach can't grade yet. Roadside stops and three-point turns show on your readiness checklist when the coach sees them.")}</p>`;
 }
 
 const BADGE_GLYPH = {

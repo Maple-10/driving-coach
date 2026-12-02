@@ -3,8 +3,8 @@
 # as a download named speed-tiles, and then the site (main + fresh tiles) is deployed
 # to Firebase Hosting with a keyless Google Cloud login (Workload Identity Federation,
 # service account dryv-deployer, allowed only for this repo's main branch).
-# Manual deploys from Cloud Shell must keep app/speed/ (git-ignored); to refresh it:
-#   rm -rf app/speed && gh run download -n speed-tiles -D app/speed
+# Manual deploys from Cloud Shell must keep app/speed/ and app/signals/ (git-ignored); to refresh them:
+#   rm -rf app/speed app/signals && gh run download -n speed-tiles -D app/speed && gh run download -n signal-tiles -D app/signals
 name: Build speed-limit tiles
 
 on:
@@ -32,8 +32,19 @@ jobs:
         run: |
           osmium tags-filter ontario.osm.pbf w/highway w/maxspeed -o roads.osm.pbf
           osmium export roads.osm.pbf -f geojsonseq -o roads.geojsonseq --geometry-types=linestring
+      - name: Business areas and traffic lights (for the road-test checklist)
+        run: |
+          osmium tags-filter ontario.osm.pbf wr/landuse=commercial,retail -o shops.osm.pbf
+          osmium export shops.osm.pbf -f geojsonseq -o shops.geojsonseq --geometry-types=polygon
+          osmium tags-filter ontario.osm.pbf n/highway=traffic_signals -o lights.osm.pbf
+          osmium export lights.osm.pbf -f geojsonseq -o lights.geojsonseq --geometry-types=point
       - name: Cut into tiles
-        run: node tools/build-speed-tiles.mjs roads.geojsonseq speed
+        run: node tools/build-speed-tiles.mjs roads.geojsonseq speed --landuse shops.geojsonseq --signals lights.geojsonseq signals
+      - name: Check the traffic lights look like Ontario
+        run: |
+          n=$(ls signals | wc -l)
+          echo "$n traffic-light files"
+          if [ "$n" -lt 500 ]; then echo "Too few traffic-light tiles, not deploying"; exit 1; fi
       - name: Check the result looks like Ontario
         run: |
           n=$(ls speed | wc -l)
@@ -43,6 +54,11 @@ jobs:
         with:
           name: speed-tiles
           path: speed/
+          retention-days: 40
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signal-tiles
+          path: signals/
           retention-days: 40
 
   deploy:
@@ -59,6 +75,10 @@ jobs:
         with:
           name: speed-tiles
           path: app/speed
+      - uses: actions/download-artifact@v4
+        with:
+          name: signal-tiles
+          path: app/signals
       - uses: actions/setup-node@v4
         with:
           node-version: 22

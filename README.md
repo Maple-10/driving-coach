@@ -38,6 +38,9 @@ If a phone can't use both cameras at once in the browser (all iPhones, many Andr
 - **Full stops** at stop signs. With GPS: at or below 3 km/h for 0.75 s. Without GPS: the picture stays still.
 - **Turns** come from GPS heading when available (more reliable), otherwise from the picture sliding sideways. Lane changes come from the picture.
 
+- **More of the test checklist** (`app/lib/capture/route.js`): speed in curves, looking around in three-point turns, looking left and right through intersections with traffic lights, roadside stops, and which moments were on residential streets or in business areas. Street kinds and traffic lights come from OpenStreetMap (`tools/build-speed-tiles.mjs`, built monthly with the speed limits). These items count toward readiness once they have been seen on a drive.
+- **"Did Dryv get this right?"** under every replay. A moment marked wrong leaves the score, fixes, readiness and streaks, and can be put back.
+
 **Score** starts at 100: −6 per missed shoulder check, −10 per rolling stop. **G2 readiness** uses the last 5 drives across the 3 skills the coach can check; a skill needs 3+ attempts and 90%+ right to count as "Ready". Other Ontario test items show "Not checked yet".
 
 All thresholds are in `app/lib/analysis.js` (`DEFAULTS`). They are first guesses and need tuning on real drives.
@@ -48,6 +51,14 @@ Videos never leave the phone. The account stores the score, mistakes and the dri
 
 The Privacy Policy, Terms of Use and Driving safety pages are `app/privacy.html`, `app/terms.html` and `app/safety.html` (also served at `/privacy`, `/terms`, `/safety`). They are drafts written from the code on 2026-12-01 and need a lawyer's review before launch. If what the app collects or syncs changes, update `privacy.html` in the same change.
 
+## Error reports
+
+When the app hits an error while someone is signed in, a short note (message, screen name, app version, language, phone type; never pictures, sound, location or drive details) is added to the Firestore collection `errors`. Read them in the Firebase console, Firestore, `errors`. See `app/lib/errors.js`.
+
+## Testing on real drives
+
+See `docs/real-drive-testing.md` (Tester mode, and `tools/real-drive-report.mjs` for the accuracy report).
+
 ## Running it locally
 
 ```
@@ -56,7 +67,7 @@ python3 -m http.server 8000
 # open http://localhost:8000
 ```
 
-Tests: `cd app && npm test` (Node 18+).
+Tests: `cd app && npm test` (Node 18+). Database rules: `cd tools/rules-test && npm install && npm test` (needs Java; also runs on GitHub for every change to the rules).
 
 Cameras and GPS need HTTPS on a real phone, so test on the hosted version (see `docs/google-cloud-setup.md`).
 
@@ -69,5 +80,5 @@ Cameras and GPS need HTTPS on a real phone, so test on the hosted version (see `
 
 - Lane changes on gentle or curved roads may be missed.
 - Thresholds have only been checked on synthetic clips so far, not real drives.
-- Checking takes about as long as the drive.
+- Checking a drive recorded in the browser now reads the video forward instead of jumping around (about 7x faster in a test; the face and sign models still take their time). New browser recordings also get a key frame every second.
 - Replays only work on the phone that recorded the drive.
