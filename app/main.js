@@ -1,7 +1,7 @@
 // Dryv app: screens and navigation. Plain JavaScript, no build step.
 import { local, newId, askPersistentStorage } from './lib/store.js';
 import * as cloud from './lib/cloud.js';
-import { saveDrive, listDrives, getDrive, deleteDrive, syncPending } from './lib/drives.js';
+import { saveDrive, listDrives, getDrive, deleteDrive, syncPending, forgetSynced } from './lib/drives.js';
 import { buildReport, readiness, readinessLine, applyFeedback } from './lib/coach.js';
 import { transition, setDirection, wireTilt, wirePresses, slab, haptic } from './lib/motion.js';
 import { brandHTML, brandHeroHTML, dialSVG } from './lib/brand.js';
@@ -84,9 +84,20 @@ const reportError = createReporter((note) => cloud.pushError(note),
 
 let leaves = null; // the falling-leaves background
 const go = (hash) => { location.hash = hash; };
+// The screen being opened right now. A screen that finishes loading after the
+// person has already moved on must not cover the newer screen (render() stops it).
+let routeHash = null;
+const STALE = Symbol('stale screen');
+// Set while a screen is redrawn in place with fresher data: no slide, keep the scroll.
+let quiet = null; // the hash of the screen being redrawn quietly
+// True once the person has moved between screens in this visit, so "Back" can use
+// the browser's history without ever leaving Dryv.
+let movedInApp = false;
 // Builds the next screen off to the side, then swaps it in with a smooth
 // transition. Returns the new screen so callers can wire it up right away.
 function render(html, { dark = false } = {}) {
+  if (routeHash !== null && routeHash !== location.hash) throw STALE;
+  const calm = quiet === location.hash;
   const next = document.createElement('div');
   next.className = 'screen';
   next.innerHTML = html;
@@ -95,9 +106,10 @@ function render(html, { dark = false } = {}) {
     $app.className = dark ? 'dark-screen' : '';
     $app.replaceChildren(next);
     leaves?.[dark ? 'pause' : 'resume']();
-    window.scrollTo(0, 0);
+    if (!calm) window.scrollTo(0, 0);
   };
-  if (!$app.firstChild || !transition(swap)) { next.classList.add('enter'); swap(); }
+  if (calm) { const y = scrollY; swap(); scrollTo(0, y); }
+  else if (!$app.firstChild || !transition(swap)) { next.classList.add('enter'); swap(); }
   onLeave(wireTilt(next));
   return next;
 }
@@ -108,7 +120,7 @@ const topBar = (back, title = '', right = '') => `
     ${right || '<span style="width:44px"></span>'}
   </div>`;
 function wireCommon(root) {
-  root.querySelectorAll('[data-back]').forEach((b) => b.onclick = () => { setDirection('back'); history.length > 1 && b.dataset.back === 'history' ? history.back() : go(b.dataset.back); });
+  root.querySelectorAll('[data-back]').forEach((b) => b.onclick = () => { setDirection('back'); b.dataset.back === 'history' ? (movedInApp ? history.back() : go('#/')) : go(b.dataset.back); });
   root.querySelectorAll('[data-go]').forEach((b) => b.onclick = () => go(b.dataset.go));
 }
 
@@ -850,7 +862,7 @@ screens.settings = async () => {
   wireCommon(root);
   wireLangSelect(root, () => { leave(); screens.settings(); });
   root.querySelectorAll('[data-theme-btn]').forEach((b) => b.onclick = async () => { await local.set('theme', b.dataset.themeBtn); screens.settings(); });
-  root.querySelector('#out')?.addEventListener('click', async () => { await cloud.signOutUser(); go('#/signin'); });
+  root.querySelector('#out')?.addEventListener('click', async () => { const uid = cloud.user()?.uid; await cloud.signOutUser(); await forgetSynced(uid); go('#/signin'); });
   root.querySelector('#delAccount')?.addEventListener('click', deleteAccountFlow);
   root.querySelector('#tester')?.addEventListener('change', async (e) => { await local.set('tester', e.target.checked); toast(e.target.checked ? t('Tester mode is on') : t('Tester mode is off')); });
 };
@@ -870,6 +882,7 @@ async function deleteAccountFlow() {
   const alsoPhone = confirm(t('Also delete the drives and videos on this phone? Tap Cancel to keep them on this phone.'));
   try {
     await cloud.deleteAccount();
+    await forgetSynced(uid);
   } catch (e) {
     console.error(e);
     if (String(e?.code || '').includes('requires-recent-login')) {
@@ -1296,6 +1309,7 @@ screens.try = async () => {
 
 // --- router ---------------------------------------------------------------------
 async function route() {
+  routeHash = location.hash;
   leave();
   const parts = (location.hash.replace(/^#\/?/, '') || '').split('/');
   const name = parts[0] || 'home';
@@ -1306,11 +1320,13 @@ async function route() {
   if (name === 'signin' && cloud.user()) return go('#/');
   const fn = screens[name] || screens.home;
   try { await fn(...parts.slice(1).map(decodeURIComponent)); }
-  catch (e) { console.error(e); reportError(e, 'screen'); wireCommon(render(`${topBar('#/', '')}<h2>${t('Something went wrong')}</h2><p class="muted">${esc(e.message)}</p>`)); }
+  catch (e) { if (e === STALE || routeHash !== location.hash) return; console.error(e); reportError(e, 'screen'); wireCommon(render(`${topBar('#/', '')}<h2>${t('Something went wrong')}</h2><p class="muted">${esc(e.message)}</p>`)); }
 }
 
 async function boot() {
-  watchErrors(reportError);
+  // A screen that finished loading after the person moved on stops quietly: not an error.
+  addEventListener('unhandledrejection', (e) => { if (e.reason === STALE) e.preventDefault(); });
+  watchErrors((err, where) => { if (err !== STALE) reportError(err, where); });
   await applyTheme();
   try { await setLang(pickLang(await local.get('lang'), navigator.languages || [navigator.language])); } catch (e) { console.error('Language failed to load', e); }
   const canvas = document.getElementById('leaves');
@@ -1320,7 +1336,15 @@ async function boot() {
     cloud.onUser(() => { syncPending(); route(); });
     syncPending();
   }
-  addEventListener('hashchange', route);
+  addEventListener('hashchange', () => { movedInApp = true; route(); });
+  // Fresh drive results arrived from the account: redraw the lists in place.
+  addEventListener('drives-changed', async () => {
+    const name = (location.hash.replace(/^#\/?/, '') || '').split('/')[0] || 'home';
+    if (!['home', 'drives', 'progress', 'readiness'].includes(name) || routeHash !== location.hash) return;
+    if (document.activeElement?.matches?.('input, select, textarea')) return; // don't redraw under someone typing
+    quiet = location.hash;
+    try { await route(); } finally { quiet = null; }
+  });
   wirePresses();
   route();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
