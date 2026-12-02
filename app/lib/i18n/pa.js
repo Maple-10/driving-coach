@@ -500,4 +500,11 @@ export default {
   "A missing mirror check": "ਛੁੱਟਿਆ ਸ਼ੀਸ਼ੇ ਵਿੱਚ ਦੇਖਣਾ",
   "Speeding": "ਤੇਜ਼ ਰਫ਼ਤਾਰ",
   "Something else": "ਕੁਝ ਹੋਰ",
+  "We sent you an email. Tap the link in it to confirm your address.": "ਅਸੀਂ ਤੁਹਾਨੂੰ ਇੱਕ ਈਮੇਲ ਭੇਜੀ ਹੈ। ਆਪਣਾ ਪਤਾ ਪੱਕਾ ਕਰਨ ਲਈ ਉਸ ਵਿਚਲੇ ਲਿੰਕ 'ਤੇ ਟੈਪ ਕਰੋ।",
+  "Confirm your email": "ਆਪਣੀ ਈਮੇਲ ਪੱਕੀ ਕਰੋ",
+  "We sent a link to {email}. Tap it to confirm this address is yours. Check your spam folder if you don't see it.": "ਅਸੀਂ {email} 'ਤੇ ਇੱਕ ਲਿੰਕ ਭੇਜਿਆ ਹੈ। ਇਹ ਪੱਕਾ ਕਰਨ ਲਈ ਕਿ ਇਹ ਪਤਾ ਤੁਹਾਡਾ ਹੈ, ਉਸ 'ਤੇ ਟੈਪ ਕਰੋ। ਜੇ ਨਹੀਂ ਦਿਸਦਾ ਤਾਂ ਸਪੈਮ ਫੋਲਡਰ ਦੇਖੋ।",
+  "Send the email again": "ਈਮੇਲ ਦੁਬਾਰਾ ਭੇਜੋ",
+  "Sent. Check your inbox.": "ਭੇਜ ਦਿੱਤੀ। ਆਪਣਾ ਇਨਬਾਕਸ ਦੇਖੋ।",
+  "Already sent. Wait a few minutes before asking again.": "ਪਹਿਲਾਂ ਹੀ ਭੇਜੀ ਜਾ ਚੁੱਕੀ ਹੈ। ਦੁਬਾਰਾ ਮੰਗਣ ਤੋਂ ਪਹਿਲਾਂ ਕੁਝ ਮਿੰਟ ਉਡੀਕ ਕਰੋ।",
+  "Couldn't send the email. Check your connection and try again.": "ਈਮੇਲ ਨਹੀਂ ਭੇਜੀ ਜਾ ਸਕੀ। ਆਪਣਾ ਕਨੈਕਸ਼ਨ ਦੇਖੋ ਅਤੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
 };

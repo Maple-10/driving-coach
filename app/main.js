@@ -233,7 +233,7 @@ screens.signin = async () => {
     root.querySelector('#form').onsubmit = async (e) => {
       e.preventDefault();
       const email = root.querySelector('#email').value.trim(), pw = root.querySelector('#pw').value;
-      try { mode === 'in' ? await cloud.signInEmail(email, pw) : await cloud.signUpEmail(email, pw); }
+      try { if (mode === 'in') await cloud.signInEmail(email, pw); else { await cloud.signUpEmail(email, pw, lang().code); toast(t('We sent you an email. Tap the link in it to confirm your address.')); } }
       catch (err) { draw(t(cloud.friendlyAuthError(err))); }
     };
   };
@@ -827,7 +827,7 @@ screens.settings = async () => {
     <div class="card stack">
       <h3>${t('Account')}</h3>
       ${cloud.cloudEnabled
-        ? (u ? `<p class="muted">${t('Signed in as {name}', { name: esc(u.email || u.displayName || t('you')) })}</p><button class="secondary" id="out">${t('Sign out')}</button><button class="ghost danger" id="delAccount">${t('Delete account')}</button>`
+        ? (u ? `<p class="muted">${t('Signed in as {name}', { name: esc(u.email || u.displayName || t('you')) })}</p>${cloud.needsEmailCheck(u) ? `<div class="email-check stack" style="gap:6px"><p class="small"><strong>${t('Confirm your email')}</strong><br><span class="muted">${t('We sent a link to {email}. Tap it to confirm this address is yours. Check your spam folder if you don\'t see it.', { email: esc(u.email) })}</span></p><button class="ghost" id="resend">${t('Send the email again')}</button></div>` : ''}<button class="secondary" id="out">${t('Sign out')}</button><button class="ghost danger" id="delAccount">${t('Delete account')}</button>`
              : `<button class="primary" data-go="#/signin">${t('Sign in')}</button>`)
         : `<p class="muted">${t('This version keeps everything on this phone. Accounts turn on once the app is connected to Google Cloud.')}</p>`}
     </div>
@@ -864,6 +864,16 @@ screens.settings = async () => {
   root.querySelectorAll('[data-theme-btn]').forEach((b) => b.onclick = async () => { await local.set('theme', b.dataset.themeBtn); screens.settings(); });
   root.querySelector('#out')?.addEventListener('click', async () => { const uid = cloud.user()?.uid; await cloud.signOutUser(); await forgetSynced(uid); go('#/signin'); });
   root.querySelector('#delAccount')?.addEventListener('click', deleteAccountFlow);
+  root.querySelector('#resend')?.addEventListener('click', async (e) => {
+    e.currentTarget.disabled = true;
+    try { await cloud.sendVerification(lang().code); toast(t('Sent. Check your inbox.')); }
+    catch (err) { toast(String(err?.code || '').includes('too-many-requests') ? t('Already sent. Wait a few minutes before asking again.') : t("Couldn't send the email. Check your connection and try again.")); }
+  });
+  // Once the link has been tapped, take the reminder away.
+  if (u && cloud.needsEmailCheck(u)) {
+    const here = location.hash;
+    cloud.refreshUser().then((ok) => { if (ok && location.hash === here) { quiet = here; screens.settings().finally(() => { quiet = null; }); } }).catch(() => {});
+  }
   root.querySelector('#tester')?.addEventListener('change', async (e) => { await local.set('tester', e.target.checked); toast(e.target.checked ? t('Tester mode is on') : t('Tester mode is off')); });
 };
 
