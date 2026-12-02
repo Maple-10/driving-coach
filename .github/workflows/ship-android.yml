@@ -1,0 +1,99 @@
+# Builds the Dryv Android app as a signed .aab, the file Google Play takes.
+# Run it by hand: GitHub > Actions > "Build Android app for Google Play" > Run workflow.
+# Then download "dryv-play-aab" from the run and upload it in Play Console
+# (Test and release > Testing > Closed testing > Create new release).
+#
+# One-time setup: the upload key. Run tools/android-upload-key.sh once in Google
+# Cloud Shell (it has gh signed in). It makes the key, keeps a backup in
+# ~/dryv-keys there, and saves two repo secrets:
+#   ANDROID_UPLOAD_KEYSTORE      the key file, base64
+#   ANDROID_UPLOAD_KEY_PASSWORD  its password
+# Google re-signs the app with its own key (Play App Signing), so if this upload
+# key is ever lost, Play Console support can reset it.
+#
+# The version code (the number Play uses to tell builds apart) is 100 + the run
+# number, so every build is newer than the last.
+name: Build Android app for Google Play
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version people see on Google Play (e.g. 1.0). Leave as is unless releasing a new version.'
+        default: '1.0'
+        required: true
+  pull_request:
+    paths: ['native/android/**', '.github/workflows/ship-android.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ship-android-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  aab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      VERSION: ${{ inputs.version || '1.0' }}
+      HAS_KEY: ${{ secrets.ANDROID_UPLOAD_KEYSTORE != '' && secrets.ANDROID_UPLOAD_KEY_PASSWORD != '' }}
+    steps:
+      - name: Check the setup
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]]; then echo "::error::Version must look like 1.0 or 1.0.1"; exit 1; fi
+          if [ "$HAS_KEY" != "true" ]; then
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+              echo "::error::The upload key secrets are missing. Run tools/android-upload-key.sh in Cloud Shell first."; exit 1
+            fi
+            echo "::warning::No upload key yet, so this check builds an unsigned .aab."
+          fi
+          echo "DRYV_VERSION_CODE=$((100 + ${{ github.run_number }}))" >> "$GITHUB_ENV"
+          echo "DRYV_VERSION_NAME=$VERSION" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Put the web app inside the phone app
+        working-directory: native
+        run: npm ci && npm run web && npx cap sync android
+      - name: Unpack the upload key
+        if: env.HAS_KEY == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.p12"
+          echo "DRYV_UPLOAD_KEYSTORE=$RUNNER_TEMP/upload.p12" >> "$GITHUB_ENV"
+      - name: Build the .aab
+        working-directory: native/android
+        env:
+          DRYV_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon bundleRelease
+      - name: Check the .aab
+        run: |
+          AAB=native/android/app/build/outputs/bundle/release/app-release.aab
+          test -s "$AAB"
+          ls -l "$AAB"
+          # The package name, version and target must be what Play expects.
+          curl -fsSL -o "$RUNNER_TEMP/bundletool.jar" https://github.com/google/bundletool/releases/download/1.18.1/bundletool-all-1.18.1.jar
+          M=$(java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle "$AAB")
+          echo "$M" | grep -E 'package=|versionCode|versionName|targetSdkVersion|minSdkVersion|debuggable' || true
+          echo "$M" | grep -q 'package="ca.dryv.app"' || { echo "::error::Wrong package name"; exit 1; }
+          echo "$M" | grep -q "android:versionCode=\"$DRYV_VERSION_CODE\"" || { echo "::error::Wrong version code"; exit 1; }
+          if echo "$M" | grep -q 'debuggable="true"'; then echo "::error::Release build is debuggable"; exit 1; fi
+          if [ "$HAS_KEY" = "true" ]; then
+            jarsigner -verify -certs "$AAB" | tail -3
+            jarsigner -verify "$AAB" | grep -q "jar verified" || { echo "::error::The .aab is not signed"; exit 1; }
+            keytool -printcert -jarfile "$AAB" | grep -E 'Owner|SHA256:' | head -2
+          fi
+          cp "$AAB" "$RUNNER_TEMP/dryv-$DRYV_VERSION_NAME-$DRYV_VERSION_CODE.aab"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dryv-play-aab
+          path: ${{ runner.temp }}/dryv-*.aab
+          retention-days: 30
