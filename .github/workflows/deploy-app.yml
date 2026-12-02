@@ -1,0 +1,47 @@
+# Quick app deploy (about 2 minutes): puts the current main branch on dryv.ca without
+# rebuilding the road map. It reuses the speed-limit and traffic-light tiles from the
+# latest "Build speed-limit tiles" run (that one downloads all of Ontario and takes
+# about 35 minutes, so it only runs monthly or when the map itself changes).
+# Start it from the Actions tab, or: gh api -X POST repos/Maple-10/driving-coach/actions/workflows/deploy-app.yml/dispatches -f ref=main
+name: Deploy app
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: hosting-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the latest road-map tiles
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          run=$(gh api "repos/$REPO/actions/artifacts?name=speed-tiles&per_page=20" \
+            --jq '[.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main")][0].workflow_run.id')
+          if [ -z "$run" ] || [ "$run" = "null" ]; then echo "No speed-limit tiles found. Run 'Build speed-limit tiles' first."; exit 1; fi
+          echo "Using tiles from run $run"
+          gh run download "$run" -R "$REPO" -n speed-tiles -D app/speed
+          gh run download "$run" -R "$REPO" -n signal-tiles -D app/signals || echo "No traffic-light tiles in that run; the app works without them."
+          n=$(ls app/speed | wc -l); echo "$n speed files"
+          if [ "$n" -lt 10000 ]; then echo "Too few speed tiles, not deploying"; exit 1; fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/536888353548/locations/global/workloadIdentityPools/github/providers/github
+          service_account: dryv-deployer@dryv-ca.iam.gserviceaccount.com
+      - name: Deploy the site
+        run: npx --yes firebase-tools@15.36.0 deploy --only hosting --project dryv-ca --non-interactive

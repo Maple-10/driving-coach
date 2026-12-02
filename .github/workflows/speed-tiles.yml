@@ -1,3 +1,4 @@
+# For an app-only update use the quicker "Deploy app" workflow (deploy-app.yml).
 # Builds Ontario speed-limit tiles from OpenStreetMap once a month (and on demand),
 # for the app's "speed vs posted limit" check. The result is attached to the run
 # as a download named speed-tiles, and then the site (main + fresh tiles) is deployed
@@ -15,6 +16,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: hosting-deploy
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -26,8 +31,19 @@ jobs:
           node-version: 22
       - name: Install osmium
         run: sudo apt-get update && sudo apt-get install -y osmium-tool
+      # Geofabrik serves GitHub's machines slowly (about 30 minutes for Ontario), so the
+      # download is kept for the month: a second run in the same month skips it.
+      - name: Which month
+        id: month
+        run: echo "m=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: pbf
+        with:
+          path: ontario.osm.pbf
+          key: ontario-pbf-${{ steps.month.outputs.m }}
       - name: Download Ontario from Geofabrik
-        run: curl -sSfL -o ontario.osm.pbf https://download.geofabrik.de/north-america/canada/ontario-latest.osm.pbf
+        if: steps.pbf.outputs.cache-hit != 'true'
+        run: curl -sSfL --retry 3 -o ontario.osm.pbf https://download.geofabrik.de/north-america/canada/ontario-latest.osm.pbf
       - name: Keep only roads with a posted limit
         run: |
           osmium tags-filter ontario.osm.pbf w/highway w/maxspeed -o roads.osm.pbf
