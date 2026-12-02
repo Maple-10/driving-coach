@@ -151,13 +151,17 @@ button:disabled { opacity: .45; cursor: default; }
 /* forms */
 label.field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 15px; }
 label.field span { font-weight: 400; color: var(--muted); font-size: 13px; }
-input[type=email], input[type=password], input[type=number], input[type=file] {
+input[type=email], input[type=password], input[type=number], input[type=file], .tester-card input, .tester-card select {
   font: inherit; color: var(--ink); background: var(--paper); border: 1.5px solid var(--line);
   border-radius: 12px; padding: 12px; min-height: 50px; width: 100%;
 }
 .consent { display: flex; gap: 12px; align-items: flex-start; font-size: 15px; cursor: pointer; }
 .consent input { width: 24px; height: 24px; margin: 1px 0 0; accent-color: var(--ink); flex: none; }
 .error { color: var(--red-ink); font-size: 14px; }
+.switch-row { display: flex; gap: 12px; align-items: center; cursor: pointer; }
+.switch-row input { width: 26px; height: 26px; accent-color: var(--ink); flex: none; }
+.card.ask p { margin: 0 0 10px; }
+.card.ask .row { gap: 10px; }
 .divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 14px; }
 .divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: var(--faint); }
 .seg { display: flex; background: var(--faint); border-radius: 12px; padding: 4px; gap: 4px; }

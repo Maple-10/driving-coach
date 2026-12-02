@@ -1,15 +1,58 @@
 rules_version = '2';
 // Each person can only read and write their own drives. No video is ever stored.
+// Every write is checked for shape and size, so nobody can fill the database
+// with junk through the app's public settings.
 service cloud.firestore {
   match /databases/{database}/documents {
+    function owner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    function str(v, max) {
+      return v is string && v.size() <= max;
+    }
+
+    // users/{uid}/drives/{driveId}: one drive's summary and report (lib/cloud.js summaryOf)
     match /users/{uid}/drives/{driveId} {
-      allow read, delete: if request.auth != null && request.auth.uid == uid;
-      allow create, update: if request.auth != null && request.auth.uid == uid
+      allow read, delete: if owner(uid);
+      allow create, update: if owner(uid)
+        && driveId.size() <= 64
+        && request.resource.data.keys().hasOnly(['id', 'createdAt', 'durationSec', 'source', 'mode', 'status', 'report', 'hasVideoOnDevice'])
         && request.resource.data.id == driveId
-        && request.resource.data.size() < 40;
+        && request.resource.data.createdAt is number
+        && (request.resource.data.get('durationSec', null) == null || request.resource.data.durationSec is number)
+        && str(request.resource.data.get('source', ''), 20)
+        && str(request.resource.data.get('mode', ''), 20)
+        && str(request.resource.data.get('status', ''), 20)
+        && (request.resource.data.get('report', null) == null || request.resource.data.report is map);
+
+      // the drive's measurements in pieces of up to 2,500 samples (lib/cloud.js partsOf)
       match /parts/{part} {
-        allow read, write: if request.auth != null && request.auth.uid == uid;
+        allow read, delete: if owner(uid);
+        allow create, update: if owner(uid)
+          && part.matches('[0-9]{1,3}')
+          && request.resource.data.keys().hasOnly(['kind', 'from', 'version', 't', 'motion', 'shift', 'stopSign', 'yaw', 'lat', 'lng', 'acc', 'speed', 'heading'])
+          && request.resource.data.kind in ['road', 'driver', 'gps']
+          && request.resource.data.from is int
+          && request.resource.data.t is list
+          && request.resource.data.t.size() <= 2500;
       }
+    }
+
+    // errors/{id}: short error notes from the app (lib/errors.js). The app can
+    // only add them; they are read in the Firebase console.
+    match /errors/{id} {
+      allow create: if request.auth != null
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'v', 'at', 'kind', 'msg', 'stack', 'screen', 'lang', 'ua', 'native'])
+        && str(request.resource.data.v, 20)
+        && request.resource.data.at is number
+        && str(request.resource.data.kind, 20)
+        && str(request.resource.data.msg, 300)
+        && str(request.resource.data.stack, 1500)
+        && str(request.resource.data.screen, 30)
+        && (request.resource.data.lang == null || str(request.resource.data.lang, 8))
+        && str(request.resource.data.ua, 200)
+        && request.resource.data.native is bool;
     }
   }
 }

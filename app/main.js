@@ -2,12 +2,15 @@
 import { local, newId, askPersistentStorage } from './lib/store.js';
 import * as cloud from './lib/cloud.js';
 import { saveDrive, listDrives, getDrive, deleteDrive, syncPending } from './lib/drives.js';
-import { buildReport, readiness, readinessLine } from './lib/coach.js';
+import { buildReport, readiness, readinessLine, applyFeedback } from './lib/coach.js';
 import { transition, setDirection, wireTilt, wirePresses, slab, haptic } from './lib/motion.js';
 import { brandHTML, brandHeroHTML, dialSVG } from './lib/brand.js';
 import { startLeaves } from './lib/leaves.js';
 import { t, setLang, pickLang, LANGS, lang } from './lib/i18n.js';
 import { isNativeApp } from './lib/native.js';
+import { APP_VERSION } from './lib/version.js';
+import { createReporter, watchErrors } from './lib/errors.js';
+import { MISSED_KINDS, parseClock, driveExport } from './lib/tester.js';
 import { MOCK, mockVerdict, skillStreaks, BADGES, earnedBadges, newBadgesFor, troubleSpots, fixedSpots, spotsFixedBy, todaysFocus, readyVerdict, READY_RULES, drivesNearCentre, daysUntil, mapsLink } from './lib/practice.js';
 
 const $app = document.getElementById('app');
@@ -72,6 +75,12 @@ function toast(msg) {
   document.body.appendChild(t);
   setTimeout(() => t.remove(), 3200);
 }
+
+// Error reports: a short technical note to our Firebase when something breaks
+// (lib/errors.js says exactly what's in it). Only while signed in.
+const reportError = createReporter((note) => cloud.pushError(note),
+  () => ({ hash: location.hash, lang: lang()?.code, ua: navigator.userAgent, native: isNativeApp() }),
+  () => cloud.cloudEnabled && !!cloud.user());
 
 let leaves = null; // the falling-leaves background
 const go = (hash) => { location.hash = hash; };
@@ -482,6 +491,7 @@ screens.analyse = async (id) => {
     if (alive) go(`#/drive/${id}`);
   } catch (e) {
     console.error(e);
+    reportError(e, 'checking');
     if (!alive) return;
     const err = root.querySelector('#err');
     err.hidden = false; err.textContent = t('Something went wrong: {msg}', { msg: e.message });
@@ -501,6 +511,7 @@ screens.drive = async (id) => {
   const mock = drive.mode === 'mock' ? mockVerdict(rep, drive.durationSec) : null;
   const fresh = newBadgesFor(drive, all);
   const fixedNow = drive.remoteOnly ? [] : spotsFixedBy(drive, all);
+  const tester = !drive.remoteOnly && !!(await local.get('tester'));
   const root = render(`
     ${topBar('#/', '')}
     <p class="eyebrow" style="margin-top:-8px">${mock ? `${t('Mock G2 test')} · ` : ''}${esc(driveMeta(drive))}</p>
@@ -538,11 +549,25 @@ screens.drive = async (id) => {
           </div>`).join('')}
         </div>
       </details>` : ''}
+    ${rep.dismissed?.length ? `
+      <details class="more card" style="padding:6px 18px">
+        <summary>${t('Marked wrong by you ({n})', { n: rep.dismissed.length })}</summary>
+        <p class="muted small">${t('These moments are left out of your score. Open one to put it back.')}</p>
+        <div>${rep.dismissed.map((e) => `
+          <div class="event">
+            <span class="when">${fmtClock(e.t)}</span>
+            <div class="grow" style="flex:1;min-width:0"><div class="title" style="font-weight:600">${esc(eventTitle(e))}</div></div>
+            ${canWatch ? `<button class="soft watch-sm" data-go="#/replay/${esc(drive.id)}/e${e.id}">${t('Watch')}</button>` : ''}
+          </div>`).join('')}
+        </div>
+      </details>` : ''}
+    ${tester ? testerCard(drive) : ''}
     <div class="spacer"></div>
     <button class="primary full" data-go="#/readiness">${t('See G2 readiness')}</button>
     <button class="ghost danger" id="del">${t('Delete this drive')}</button>
   `);
   wireCommon(root);
+  if (tester) wireTester(root, drive);
   root.querySelector('#del').onclick = async () => {
     if (!confirm(t("Delete this drive and its videos? This can't be undone."))) return;
     await deleteDrive(drive.id);
@@ -559,7 +584,8 @@ screens.replay = async (id, which) => {
   // Either a fix (0..2) or one event ("e12").
   let ev, fix, fixIndex = null;
   if (String(which).startsWith('e')) {
-    ev = rep.events.find((e) => e.id === Number(String(which).slice(1)));
+    const eid = Number(String(which).slice(1));
+    ev = rep.events.find((e) => e.id === eid) || rep.dismissed?.find((e) => e.id === eid);
     fix = rep.fixes.find((f) => f.skill === ev?.skill);
   } else {
     fixIndex = Number(which);
@@ -600,7 +626,8 @@ screens.replay = async (id, which) => {
       <h2>${esc(ev.ok || !fix ? eventTitle(ev) : t(fix.title))}</h2>
       <p class="muted">${esc(eventDetail(ev))} ${ev.ok ? '' : esc(fix ? t(fix.why) : '')}</p>
     </div>
-    ${!ev.ok && fix ? `<div class="tip"><strong>${t('Next time:')}</strong> ${esc(t(fix.tip))}</div>` : ''}
+    ${!ev.ok && fix && ev.verdict !== 'wrong' ? `<div class="tip"><strong>${t('Next time:')}</strong> ${esc(t(fix.tip))}</div>` : ''}
+    <div class="card ask" id="ask">${askHTML(ev.verdict)}</div>
     <div class="spacer"></div>
     ${fixIndex != null && n > 1 ? `
       <div class="row">
@@ -609,6 +636,7 @@ screens.replay = async (id, which) => {
       </div>` : `<button class="primary full" data-go="#/drive/${id}">${t('Back to summary')}</button>`}
   `);
   wireCommon(root);
+  wireAsk(root, drive, ev.id);
   const { openVideo, seek } = await import('./lib/engine.js');
   const rv = root.querySelector('#rv'), dv = root.querySelector('#dv');
   await openVideo(rv, videos.road);
@@ -648,6 +676,88 @@ screens.replay = async (id, which) => {
   onLeave(() => { stop(); URL.revokeObjectURL(rv.src); if (dv) URL.revokeObjectURL(dv.src); });
   play();
 };
+
+// --- tester mode (Settings): checking Dryv on real drives --------------------------
+function testerCard(drive) {
+  const rep = drive.report;
+  const all = [...rep.events, ...(rep.dismissed || [])];
+  const answered = all.filter((e) => drive.verdicts?.[e.id]).length;
+  const missed = drive.missed || [];
+  const kindName = (k) => t(MISSED_KINDS.find((m) => m.skill === k)?.label || 'Something else');
+  return `
+    <div class="card stack tester-card">
+      <p class="eyebrow">${t('Tester mode')}</p>
+      <p class="muted small">${t('Open each moment with Watch and answer "Did Dryv get this right?". Add anything Dryv missed. Then download the numbers (never video) for the accuracy report.')}</p>
+      <p><strong>${t('{a} of {n} moments answered', { a: answered, n: all.length })}</strong></p>
+      ${missed.length ? `<div class="list">${missed.map((m, i) => `
+        <div class="event bad"><span class="when">${fmtClock(m.t)}</span><div class="grow" style="flex:1">${esc(kindName(m.skill))}</div><button class="soft watch-sm" data-unmiss="${i}">${t('Remove')}</button></div>`).join('')}</div>` : ''}
+      <details><summary>${t('Add a moment Dryv missed')}</summary>
+        <div class="stack" style="gap:10px;margin-top:10px">
+          <label class="field">${t('When (minutes:seconds into the drive)')}<input id="mt" placeholder="4:05" inputmode="numeric" autocomplete="off"></label>
+          <label class="field">${t('What happened')}<select id="mk">${MISSED_KINDS.map((m) => `<option value="${m.skill}">${esc(t(m.label))}</option>`).join('')}</select></label>
+          <p class="error" id="merr" hidden></p>
+          <button class="secondary" id="madd">${t('Add')}</button>
+        </div>
+      </details>
+      <button class="secondary" id="dl">${I.share} ${t("Download this drive's data")}</button>
+    </div>`;
+}
+function wireTester(root, drive) {
+  const redraw = () => { leave(); screens.drive(drive.id); };
+  root.querySelector('#madd')?.addEventListener('click', async () => {
+    const at = parseClock(root.querySelector('#mt').value);
+    const err = root.querySelector('#merr');
+    if (at == null || (drive.durationSec && at > drive.durationSec)) { err.hidden = false; err.textContent = t('Type a time in the drive, like 4:05.'); return; }
+    drive.missed = [...(drive.missed || []), { t: at, skill: root.querySelector('#mk').value }].sort((a, b) => a.t - b.t);
+    await saveDrive(drive);
+    redraw();
+  });
+  root.querySelectorAll('[data-unmiss]').forEach((b) => b.onclick = async () => {
+    drive.missed = (drive.missed || []).filter((_, i) => i !== Number(b.dataset.unmiss));
+    await saveDrive(drive);
+    redraw();
+  });
+  root.querySelector('#dl')?.addEventListener('click', async () => {
+    const full = (await local.getDrive(drive.id)) || drive;
+    const name = `dryv-drive-${new Date(full.createdAt).toISOString().slice(0, 16).replace(/[T:]/g, '-')}.json`;
+    const file = new File([JSON.stringify(driveExport(full, { version: APP_VERSION }))], name, { type: 'application/json' });
+    try {
+      if (navigator.canShare?.({ files: [file] })) return await navigator.share({ files: [file] });
+    } catch (e) { if (e?.name === 'AbortError') return; }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  });
+}
+
+// "Did Dryv get this right?" under every replay. A "no" takes the moment out
+// of the score, fixes, readiness and streaks (coach.applyFeedback); it can be undone.
+function askHTML(verdict) {
+  if (verdict === 'wrong') return `<p><strong>${t('Thanks. This moment is left out of your score.')}</strong></p><button class="soft" data-verdict="">${t('Undo')}</button>`;
+  if (verdict === 'right') return `<p><strong>${t('Thanks. Your answer helps Dryv get better.')}</strong></p><button class="soft" data-verdict="">${t('Undo')}</button>`;
+  return `<p><strong>${t('Did Dryv get this right?')}</strong></p>
+    <div class="row"><button class="secondary grow" data-verdict="right">${t('Yes')}</button><button class="secondary grow" data-verdict="wrong">${t('No, Dryv got it wrong')}</button></div>`;
+}
+function wireAsk(root, drive, eventId) {
+  const box = root.querySelector('#ask');
+  box?.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-verdict]');
+    if (!b) return;
+    const v = b.dataset.verdict || null;
+    await setVerdict(drive, eventId, v);
+    box.innerHTML = askHTML(v);
+    haptic(15);
+  });
+}
+async function setVerdict(drive, eventId, verdict) {
+  const verdicts = { ...(drive.verdicts || {}) };
+  if (verdict) verdicts[eventId] = verdict; else delete verdicts[eventId];
+  drive.verdicts = verdicts;
+  drive.report = applyFeedback(drive.report, verdicts);
+  drive.synced = false;
+  await saveDrive(drive);
+}
 
 screens.readiness = async () => {
   const done = (await listDrives()).filter((d) => d.status === 'done');
@@ -692,6 +802,7 @@ screens.drives = async () => {
 
 screens.settings = async () => {
   const theme = await applyTheme();
+  const tester = !!(await local.get('tester'));
   const u = cloud.user();
   let est = null;
   try { est = await navigator.storage?.estimate?.(); } catch { /* ignore */ }
@@ -727,6 +838,8 @@ screens.settings = async () => {
     </div>
     <div class="card stack">
       <h3>${t('For testing')}</h3>
+      <label class="switch-row"><span class="grow"><strong>${t('Tester mode')}</strong><br><span class="muted small">${t('For checking Dryv on real drives: note what it missed on each drive and download the numbers (never video).')}</span></span>
+        <input type="checkbox" id="tester" ${tester ? 'checked' : ''}></label>
       <a class="ghost" href="./lab/">${t('Open the camera test lab')}</a>
     </div>
   `);
@@ -735,6 +848,7 @@ screens.settings = async () => {
   root.querySelectorAll('[data-theme-btn]').forEach((b) => b.onclick = async () => { await local.set('theme', b.dataset.themeBtn); screens.settings(); });
   root.querySelector('#out')?.addEventListener('click', async () => { await cloud.signOutUser(); go('#/signin'); });
   root.querySelector('#delAccount')?.addEventListener('click', deleteAccountFlow);
+  root.querySelector('#tester')?.addEventListener('change', async (e) => { await local.set('tester', e.target.checked); toast(e.target.checked ? t('Tester mode is on') : t('Tester mode is off')); });
 };
 
 // Deletes the account and everything synced to it. Firebase needs a recent
@@ -1174,10 +1288,11 @@ async function route() {
   if (name === 'signin' && cloud.user()) return go('#/');
   const fn = screens[name] || screens.home;
   try { await fn(...parts.slice(1).map(decodeURIComponent)); }
-  catch (e) { console.error(e); wireCommon(render(`${topBar('#/', '')}<h2>${t('Something went wrong')}</h2><p class="muted">${esc(e.message)}</p>`)); }
+  catch (e) { console.error(e); reportError(e, 'screen'); wireCommon(render(`${topBar('#/', '')}<h2>${t('Something went wrong')}</h2><p class="muted">${esc(e.message)}</p>`)); }
 }
 
 async function boot() {
+  watchErrors(reportError);
   await applyTheme();
   try { await setLang(pickLang(await local.get('lang'), navigator.languages || [navigator.language])); } catch (e) { console.error('Language failed to load', e); }
   const canvas = document.getElementById('leaves');

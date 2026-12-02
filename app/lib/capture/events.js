@@ -90,6 +90,29 @@ export function eventsFromFused(f) {
       title: 'Hard braking', detail: `Slowed at ${e.g} g. Look further ahead and brake earlier and more gently.` });
   }
 
+  // --- the rest of the road-test checklist (route.js) ---
+  for (const c of f.curves || []) {
+    if (c.advice) unsure.push({ t: c.t, skill: 'curve', what: 'Curve', reason: `${c.latG} g sideways: a little fast, tip only` });
+    if (!c.ok && !c.sure) { unsure.push({ t: c.t, skill: 'curve', what: 'Curve', reason: 'too few GPS points' }); continue; }
+    events.push({ t: c.t, kind: 'curve', skill: 'curve', ok: c.ok, parts: [{ skill: 'curve', ok: c.ok }], kmh: c.kmh, g: c.latG,
+      title: c.ok ? 'Curve: steady speed' : 'Curve: too fast', detail: c.ok ? `Took the curve at up to ${c.kmh} km/h.` : `Up to ${c.kmh} km/h in the curve, pulling ${c.latG} g sideways.` });
+  }
+  for (const x of f.threePoint || []) {
+    if (x.ok == null || !x.sure) { unsure.push({ t: x.t, skill: 'threepoint', what: 'Three-point turn', reason: x.ok == null ? 'no driver video' : 'not clear enough to call' }); continue; }
+    events.push({ t: x.t, kind: 'threepoint', skill: 'threepoint', ok: x.ok, parts: [{ skill: 'threepoint', ok: x.ok }], moves: x.moves,
+      title: x.ok ? 'Three-point turn: looked around' : 'Three-point turn: no look around', detail: x.ok ? `Looked around before every move (${x.moves} moves).` : 'No look around before one of the moves.' });
+  }
+  for (const x of f.roadside || []) {
+    if (x.ok == null) { unsure.push({ t: x.t, skill: 'roadside', what: 'Roadside stop', reason: 'no signal or shoulder check could be checked' }); continue; }
+    events.push({ t: x.t, kind: 'roadside', skill: 'roadside', ok: x.ok, parts: [{ skill: 'roadside', ok: x.ok }], steps: x.parts,
+      title: x.ok ? 'Roadside stop: done right' : 'Roadside stop: a step missed', detail: x.ok ? 'Signalled in and out, and checked before pulling back out.' : 'Missed a signal or shoulder check pulling in or out.' });
+  }
+  for (const x of f.intersections || []) {
+    if (x.ok == null || !x.sure) { unsure.push({ t: x.t, skill: 'intersection', what: 'Intersection', reason: x.ok == null ? 'no driver video' : 'looked one way only, or face not clear' }); continue; }
+    events.push({ t: x.t, kind: 'intersection', skill: 'intersection', ok: x.ok, parts: [{ skill: 'intersection', ok: x.ok }], kmh: x.kmh,
+      title: x.ok ? 'Intersection: looked both ways' : 'Intersection: no look left and right', detail: x.ok ? 'Looked left and right before going through.' : 'Went through the lights without looking left and right.' });
+  }
+
   // Skills judged over the whole drive: a clean drive counts as one success,
   // but only when we actually watched for it.
   const driveParts = [];

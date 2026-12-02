@@ -20,6 +20,7 @@ import { turnsFromGyro, laneChangesFromGyro, gyroSignFromGps, stillness } from '
 import { signalBetween, faintSignalBetween } from './signal.js';
 import { followingEpisodes, gapSec } from './headway.js';
 import { withLimits, speedingEpisodes, harshEvents } from './gps.js';
+import { curves, threePointTurns, roadsideStops, throughIntersections } from './route.js';
 
 export const FUSE = {
   shoulderBefore: 5, shoulderAfter: 1,   // shoulder check: 5 s before to 1 s after the steer starts
@@ -189,7 +190,8 @@ export function fuseFollowing(road, gps) {
 
 // Everything, in one call. This is what coach.js uses.
 // speedTiles: speed-limit map tiles for the drive's area (gps.loadSpeedTiles), optional.
-export function fuseDrive({ road = [], driver = null, gps = null, imu = null, signal = null, speedTiles = null }) {
+// signals: traffic lights from the map (route.loadSignals), optional.
+export function fuseDrive({ road = [], driver = null, gps = null, imu = null, signal = null, speedTiles = null, signals = null }) {
   const moving = movingFn(gps);
   const { maneuvers, gyroSign, gyroOk, lanes } = fuseManeuvers({ road, gps, imu });
   const gl = driver && driver.length ? analyseGlances(driver, { maneuvers, moving }) : { glances: [], side: { confidence: 'none', sign: 1 }, eyesOff: [] };
@@ -198,9 +200,16 @@ export function fuseDrive({ road = [], driver = null, gps = null, imu = null, si
   const speeding = limited ? speedingEpisodes(limited) : [];
   const limitSec = limited ? limited.filter((g) => g.limit != null && g.speed != null).length : 0;
   const checked = maneuvers.map((m) => ({ ...m, ...checkManeuver(m, { driver, glances: gl.glances, side: gl.side, signal, base: gl.base, gopts: gl.opts }) }));
+  const stops = fuseStops(road, gps, imu);
+  const cams = { driver, glances: gl.glances, side: gl.side };
   return {
     maneuvers: checked,
-    stops: fuseStops(road, gps, imu),
+    stops,
+    // the rest of the road-test checklist (route.js)
+    curves: gps ? curves(gps) : [],
+    threePoint: gps ? threePointTurns(gps, cams) : [],
+    roadside: gps ? roadsideStops(gps, checked, stops) : [],
+    intersections: gps && signals?.length ? throughIntersections(gps, signals, cams) : [],
     following: following.episodes,
     speeding,
     harsh: gps ? harshEvents(gps) : [],
