@@ -507,4 +507,10 @@ export default {
   "Sent. Check your inbox.": "ਭੇਜ ਦਿੱਤੀ। ਆਪਣਾ ਇਨਬਾਕਸ ਦੇਖੋ।",
   "Already sent. Wait a few minutes before asking again.": "ਪਹਿਲਾਂ ਹੀ ਭੇਜੀ ਜਾ ਚੁੱਕੀ ਹੈ। ਦੁਬਾਰਾ ਮੰਗਣ ਤੋਂ ਪਹਿਲਾਂ ਕੁਝ ਮਿੰਟ ਉਡੀਕ ਕਰੋ।",
   "Couldn't send the email. Check your connection and try again.": "ਈਮੇਲ ਨਹੀਂ ਭੇਜੀ ਜਾ ਸਕੀ। ਆਪਣਾ ਕਨੈਕਸ਼ਨ ਦੇਖੋ ਅਤੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
+  "Dryv is a practice tool. It is not affiliated with the Government of Ontario, the Ministry of Transportation or DriveTest.": "Dryv ਅਭਿਆਸ ਲਈ ਇੱਕ ਸਾਧਨ ਹੈ। ਇਹ ਓਨਟਾਰੀਓ ਸਰਕਾਰ, ਆਵਾਜਾਈ ਮੰਤਰਾਲੇ ਜਾਂ DriveTest ਨਾਲ ਜੁੜਿਆ ਨਹੀਂ ਹੈ।",
+  "Couldn't open the sample drive.": "ਨਮੂਨਾ ਡਰਾਈਵ ਨਹੀਂ ਖੁੱਲ੍ਹ ਸਕੀ।",
+  "See a sample drive": "ਨਮੂਨਾ ਡਰਾਈਵ ਵੇਖੋ",
+  "Sample drive": "ਨਮੂਨਾ ਡਰਾਈਵ",
+  "This is a sample drive, so you can see what Dryv shows after you park. On your own drives, tap Watch to see those 5 seconds from the road and from you, side by side.": "ਇਹ ਇੱਕ ਨਮੂਨਾ ਡਰਾਈਵ ਹੈ, ਤਾਂ ਜੋ ਤੁਸੀਂ ਵੇਖ ਸਕੋ ਕਿ ਗੱਡੀ ਖੜ੍ਹੀ ਕਰਨ ਤੋਂ ਬਾਅਦ Dryv ਕੀ ਦਿਖਾਉਂਦਾ ਹੈ। ਆਪਣੀਆਂ ਡਰਾਈਵਾਂ ਵਿੱਚ, ਸੜਕ ਅਤੇ ਤੁਹਾਡੇ ਉਹ 5 ਸਕਿੰਟ ਨਾਲ-ਨਾਲ ਵੇਖਣ ਲਈ ਦੇਖੋ 'ਤੇ ਟੈਪ ਕਰੋ।",
+  "Help and contact": "ਮਦਦ ਅਤੇ ਸੰਪਰਕ",
 };

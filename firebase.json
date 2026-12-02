@@ -10,7 +10,8 @@
     "rewrites": [
       { "source": "/privacy", "destination": "/privacy.html" },
       { "source": "/terms", "destination": "/terms.html" },
-      { "source": "/safety", "destination": "/safety.html" }
+      { "source": "/safety", "destination": "/safety.html" },
+      { "source": "/support", "destination": "/support.html" }
     ],
     "headers": [
       {
