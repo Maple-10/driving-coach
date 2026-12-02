@@ -241,7 +241,7 @@ details.more summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
 .event.bad .title { color: var(--red-ink); }
 .event .watch-sm { min-height: 40px; padding: 0 14px; font-size: 14px; }
 
-.toast { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--btn); color: var(--on-btn); padding: 12px 18px; border-radius: 14px; font-weight: 600; box-shadow: var(--shadow-lift); z-index: 10; max-width: calc(100% - 32px); }
+.toast { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--btn); color: var(--on-btn); padding: 12px 18px; border-radius: 14px; font-weight: 600; box-shadow: var(--shadow-lift); z-index: 10; pointer-events: none; max-width: calc(100% - 32px); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -315,7 +315,7 @@ h1 { font-size: 36px; }
 .secondary { border-color: var(--line); background: var(--card); }
 .card { border: 1px solid color-mix(in srgb, var(--line) 35%, transparent); }
 .drive-score { color: var(--sign); }
-.icon-btn { border-radius: 999px; background: var(--card); box-shadow: var(--shadow); margin: 0; }
+.icon-btn { border-radius: 999px; background: var(--card); box-shadow: var(--shadow); margin: 0; min-height: 44px; padding: 0; flex: none; }
 .top .icon-btn.right { margin: 0; }
 
 /* Home hero: the Dial, big, with its needle on your readiness */
