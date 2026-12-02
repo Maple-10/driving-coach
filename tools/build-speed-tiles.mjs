@@ -6,9 +6,18 @@
 //   osmium export roads.pbf -f geojsonseq -o roads.geojsonseq
 // Output: one small JSON file per ~2 km square in OUT_DIR, named like the app
 // expects ("<lat index>_<lng index>.json"), each a list of
-//   { s: limit in km/h, p: [[lat, lng], ...], oneway?: true }
+//   { s: limit in km/h | null, p: [[lat, lng], ...], oneway?: true, c?: 'r' | 'b' }
+// c (for the road-test checklist): 'r' a residential street, 'b' a road in a
+// business area (inside land mapped as commercial or retail). Residential
+// streets with no posted limit are kept too, with s: null (the app never
+// guesses a limit from them).
 //
-// Usage: node tools/build-speed-tiles.mjs roads.geojsonseq app/speed
+// Optional extras:
+//   --landuse shops.geojsonseq   commercial/retail areas, to mark business roads
+//   --signals lights.geojsonseq app/signals
+//                                traffic lights, one file per tile: [[lat, lng], ...]
+//
+// Usage: node tools/build-speed-tiles.mjs roads.geojsonseq app/speed [--landuse f] [--signals f dir]
 
 import { createReadStream, mkdirSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
@@ -51,7 +60,7 @@ export function simplify(pts, tolDeg = 0.00002) {
 // Split one road into the tiles it passes through. A piece of road is copied
 // into every tile it touches (plus neighbours of its end points), so a fix
 // near a tile edge still finds it.
-export function addRoad(tiles, limit, coords, oneway) {
+export function addRoad(tiles, limit, coords, oneway, kind = null) {
   const p = simplify(coords.map(([lng, lat]) => [r5(lat), r5(lng)]));
   const keys = new Set();
   for (const [lat, lng] of p) {
@@ -62,30 +71,104 @@ export function addRoad(tiles, limit, coords, oneway) {
     const steps = Math.ceil(Math.max(Math.abs(p[i][0] - p[i - 1][0]), Math.abs(p[i][1] - p[i - 1][1])) / (GPS.tileDeg / 4));
     for (let k = 1; k < steps; k++) keys.add(tileKey(p[i - 1][0] + (p[i][0] - p[i - 1][0]) * k / steps, p[i - 1][1] + (p[i][1] - p[i - 1][1]) * k / steps));
   }
-  const way = oneway ? { s: limit, p, oneway: true } : { s: limit, p };
+  const way = { s: limit ?? null, p };
+  if (oneway) way.oneway = true;
+  if (kind) way.c = kind;
   for (const k of keys) (tiles[k] ||= []).push(way);
+  return way;
+}
+
+export const RESIDENTIAL = new Set(['residential', 'living_street']);
+
+// --- business areas: is a point inside a commercial/retail polygon? ----------------
+// rings are GeoJSON [lng, lat] lists; polygons: [[outer, hole, ...], ...]
+function inRing([x, y], ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+export function inPolygons(pt, polygons) {
+  return polygons.some((rings) => inRing(pt, rings[0]) && !rings.slice(1).some((h) => inRing(pt, h)));
+}
+export function polygonsOf(geometry) {
+  if (geometry?.type === 'Polygon') return [geometry.coordinates];
+  if (geometry?.type === 'MultiPolygon') return geometry.coordinates;
+  return [];
+}
+
+// Index areas by tile, then mark each road whose middle lies inside one.
+export function markBusiness(ways, polygons) {
+  const index = {};
+  for (const rings of polygons) {
+    const keys = new Set(rings[0].map(([lng, lat]) => tileKey(lat, lng)));
+    for (const k of keys) (index[k] ||= []).push(rings);
+  }
+  let n = 0;
+  for (const w of ways) {
+    const m = w.p[Math.floor(w.p.length / 2)];
+    const mid = w.p.length % 2 ? m : [(w.p[w.p.length / 2 - 1][0] + m[0]) / 2, (w.p[w.p.length / 2 - 1][1] + m[1]) / 2];
+    const near = index[tileKey(mid[0], mid[1])];
+    if (near && inPolygons([mid[1], mid[0]], near)) { w.c = 'b'; n++; }
+  }
+  return n;
+}
+
+// Traffic lights per tile, rounded to about 1 m.
+export function signalTiles(points) {
+  const out = {};
+  for (const [lng, lat] of points) (out[tileKey(lat, lng)] ||= []).push([r5(lat), r5(lng)]);
+  return out;
+}
+
+async function* features(file) {
+  const rl = createInterface({ input: createReadStream(file), crlfDelay: Infinity });
+  for await (let line of rl) {
+    line = line.replace(/^\x1e/, '').trim(); // geojsonseq record separator
+    if (line) yield JSON.parse(line);
+  }
 }
 
 async function main() {
-  const [input, outDir] = process.argv.slice(2);
-  if (!input || !outDir) { console.error('Usage: node tools/build-speed-tiles.mjs roads.geojsonseq app/speed'); process.exit(1); }
+  const args = process.argv.slice(2);
+  const opt = (name, n = 1) => { const i = args.indexOf(name); return i < 0 ? null : args.splice(i, n + 1).slice(1); };
+  const landuse = opt('--landuse')?.[0];
+  const [signalsIn, signalsOut] = opt('--signals', 2) || [];
+  const [input, outDir] = args;
+  if (!input || !outDir) { console.error('Usage: node tools/build-speed-tiles.mjs roads.geojsonseq app/speed [--landuse shops.geojsonseq] [--signals lights.geojsonseq app/signals]'); process.exit(1); }
   const tiles = {};
-  let roads = 0, skipped = 0;
-  const rl = createInterface({ input: createReadStream(input), crlfDelay: Infinity });
-  for await (let line of rl) {
-    line = line.replace(/^\x1e/, '').trim(); // geojsonseq record separator
-    if (!line) continue;
-    const f = JSON.parse(line);
+  const ways = [];
+  let roads = 0, residential = 0, skipped = 0;
+  for await (const f of features(input)) {
     const props = f.properties || {};
     const limit = parseMaxspeed(props.maxspeed);
-    if (!limit || f.geometry?.type !== 'LineString') { skipped++; continue; }
-    addRoad(tiles, limit, f.geometry.coordinates, props.oneway === 'yes');
-    roads++;
+    const kind = RESIDENTIAL.has(props.highway) ? 'r' : null;
+    if ((!limit && !kind) || f.geometry?.type !== 'LineString') { skipped++; continue; }
+    ways.push(addRoad(tiles, limit, f.geometry.coordinates, props.oneway === 'yes', kind));
+    if (limit) roads++;
+    if (kind) residential++;
+  }
+  let business = 0;
+  if (landuse) {
+    const polys = [];
+    for await (const f of features(landuse)) polys.push(...polygonsOf(f.geometry));
+    business = markBusiness(ways, polys);
+    console.log(`${polys.length} business areas`);
   }
   mkdirSync(outDir, { recursive: true });
-  for (const [k, ways] of Object.entries(tiles)) writeFileSync(`${outDir}/${k}.json`, JSON.stringify(ways));
-  writeFileSync(`${outDir}/index.json`, JSON.stringify({ built: new Date().toISOString().slice(0, 10), roads, tiles: Object.keys(tiles).length, source: 'OpenStreetMap contributors, ODbL' }));
-  console.log(`${roads} roads with a posted limit, ${skipped} skipped, ${Object.keys(tiles).length} tiles`);
+  for (const [k, w] of Object.entries(tiles)) writeFileSync(`${outDir}/${k}.json`, JSON.stringify(w));
+  writeFileSync(`${outDir}/index.json`, JSON.stringify({ built: new Date().toISOString().slice(0, 10), roads, residential, business, tiles: Object.keys(tiles).length, source: 'OpenStreetMap contributors, ODbL' }));
+  console.log(`${roads} roads with a posted limit, ${residential} residential streets, ${business} roads in business areas, ${skipped} skipped, ${Object.keys(tiles).length} tiles`);
+  if (signalsIn && signalsOut) {
+    const pts = [];
+    for await (const f of features(signalsIn)) if (f.geometry?.type === 'Point') pts.push(f.geometry.coordinates);
+    const st = signalTiles(pts);
+    mkdirSync(signalsOut, { recursive: true });
+    for (const [k, p] of Object.entries(st)) writeFileSync(`${signalsOut}/${k}.json`, JSON.stringify(p));
+    console.log(`${pts.length} traffic lights in ${Object.keys(st).length} tiles`);
+  }
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) main();

@@ -1,0 +1,86 @@
+// Moves a video to the next moment we want to look at, as fast as the video allows.
+//
+// Why: phone browsers record video with very few "key frames" (sometimes only
+// one at the start). Jumping (seeking) to a moment then means decoding
+// everything since the last key frame, so each jump gets slower the further
+// into the drive it is. Checking a 1-minute test video that way took 3.5
+// minutes on a computer. Playing forward fast and stopping on the right frame
+// took 16 seconds.
+//
+// Playing forward stops on a frame up to about 0.13 s after the moment asked
+// for (median 0.07 s in the test above), well inside the 0.125 s between the
+// driver frames we look at and far inside the 5 s shoulder-check window.
+//
+// So: start by jumping; if jumps turn out slow, switch to playing forward at
+// 4x speed and pausing on the first frame at or after each moment. Anything
+// odd (a frame that never arrives, play() refused) falls back to jumping.
+
+export const FRAMES = {
+  rate: 4,           // faster than 4x and the pause lands too late (checked: 8x was off by seconds)
+  slowSeekMs: 40,    // a median jump slower than this means "few key frames"
+  probe: 6,          // jumps to time before deciding
+  maxAheadSec: 3,    // further than this ahead: jump instead
+  frameWaitMs: 4000, // give up waiting for a frame after this long
+};
+
+export function seek(video, t) {
+  return new Promise((resolve) => {
+    if (Math.abs(video.currentTime - t) < 0.001 && video.readyState >= 2) return resolve();
+    const done = () => { video.removeEventListener('seeked', done); resolve(); };
+    video.addEventListener('seeked', done);
+    video.currentTime = t;
+  });
+}
+
+const median = (a) => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
+
+// Pure decision, tested in Node: should we switch to playing forward?
+export function shouldPlay(seekTimesMs, o = FRAMES) {
+  return seekTimesMs.length >= o.probe && median(seekTimesMs.slice(-o.probe)) > o.slowSeekMs;
+}
+
+export class FrameStepper {
+  constructor(video, o = FRAMES) {
+    this.v = video; this.o = o;
+    this.mode = 'seek'; this.seekMs = [];
+    this.canPlay = typeof video.requestVideoFrameCallback === 'function';
+  }
+
+  async to(t) {
+    const v = this.v, ahead = t - v.currentTime;
+    if (this.mode === 'play' && ahead > -0.001 && ahead <= this.o.maxAheadSec && t < (v.duration || Infinity) - 0.05) {
+      if (ahead < 0.01) return; // already there
+      if (await this.playTo(t)) return;
+      this.mode = 'seek'; this.canPlay = false; // playing didn't work here: jump from now on
+    }
+    const t0 = performance.now();
+    await seek(v, t);
+    if (this.mode === 'seek' && this.canPlay) {
+      this.seekMs.push(performance.now() - t0);
+      if (shouldPlay(this.seekMs, this.o)) this.mode = 'play';
+    }
+  }
+
+  // Play at 4x and pause on the first frame at or after t. false if it didn't work.
+  playTo(t) {
+    const v = this.v;
+    return new Promise((resolve) => {
+      let finished = false;
+      const end = (ok) => {
+        if (finished) return;
+        finished = true; clearTimeout(timer); v.pause();
+        resolve(ok);
+      };
+      const timer = setTimeout(() => end(false), this.o.frameWaitMs);
+      const onFrame = (_now, meta) => {
+        if (finished) return;
+        if (meta.mediaTime + 0.001 >= t) end(true);
+        else v.requestVideoFrameCallback(onFrame);
+      };
+      v.playbackRate = this.o.rate;
+      v.requestVideoFrameCallback(onFrame);
+      const p = v.play();
+      if (p?.catch) p.catch(() => end(false));
+    });
+  }
+}

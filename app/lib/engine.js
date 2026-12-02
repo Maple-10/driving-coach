@@ -7,6 +7,8 @@ import { motionScore, horizontalShift } from './analysis.js';
 import { driverSample } from './capture/headpose.js';
 import { LaneTracker } from './capture/lanes.js';
 import { leadVehicle, distanceM } from './capture/headway.js';
+import { FrameStepper, seek } from './frames.js';
+export { seek };
 
 const SAMPLE_EVERY = 0.25;  // road: seconds between analysed frames (4 per second)
 const DRIVER_EVERY = 0.125; // driver: 8 per second, so quick mirror glances aren't missed
@@ -69,15 +71,6 @@ export function openVideo(video, blob) {
   });
 }
 
-export function seek(video, t) {
-  return new Promise((resolve) => {
-    if (Math.abs(video.currentTime - t) < 0.001 && video.readyState >= 2) return resolve();
-    const done = () => { video.removeEventListener('seeked', done); resolve(); };
-    video.addEventListener('seeked', done);
-    video.currentTime = t;
-  });
-}
-
 // Watch both videos and return samples.
 // driverBlob may be null (road-only drive). offset: the driver video started
 // this many seconds after the road video. onProgress(fraction, secondsDone, secondsTotal).
@@ -96,13 +89,15 @@ export async function watchDrive({ roadBlob, driverBlob, offset = 0, onProgress 
   const lanes = new LaneTracker();
   let prevGrey = null;
   const road = [], driver = driverVideo ? [] : null;
+  // steps forward through each video (fast even when it has few key frames)
+  const roadStep = new FrameStepper(roadVideo), driverStep = driverVideo ? new FrameStepper(driverVideo) : null;
   const greyOf = (px, n) => { const g = new Float32Array(n); for (let i = 0; i < n; i++) g[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2]; return g; };
   // 160x90 from 320x180 by averaging 2x2 blocks
   const half = (g) => { const o = new Float32Array(SMALL_W * SMALL_H); for (let y = 0; y < SMALL_H; y++) for (let x = 0; x < SMALL_W; x++) { const i = 2 * y * LANE_W + 2 * x; o[y * SMALL_W + x] = (g[i] + g[i + 1] + g[i + LANE_W] + g[i + LANE_W + 1]) / 4; } return o; };
 
   for (let t = start; t < end; t += SAMPLE_EVERY) {
     const ts = nextTs(Math.round(SAMPLE_EVERY * 1000));
-    await seek(roadVideo, t);
+    await roadStep.to(t);
     ctx.drawImage(roadVideo, 0, 0, LANE_W, LANE_H);
     const big = greyOf(ctx.getImageData(0, 0, LANE_W, LANE_H).data, LANE_W * LANE_H);
     const grey = half(big);
@@ -129,7 +124,7 @@ export async function watchDrive({ roadBlob, driverBlob, offset = 0, onProgress 
       for (let dt = 0; dt < SAMPLE_EVERY - 1e-6; dt += DRIVER_EVERY) {
         const td = t + dt;
         if (td >= end) break;
-        await seek(driverVideo, td - offset);
+        await driverStep.to(td - offset);
         const fr = face.detectForVideo(driverVideo, nextTs(Math.round(DRIVER_EVERY * 1000)));
         driver.push(driverSample(+td.toFixed(3), fr));
       }

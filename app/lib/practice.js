@@ -2,6 +2,8 @@
 // streaks, badges, trouble spots and the supervising driver's brief.
 // Pure functions, no browser APIs (tested in Node).
 
+import { countsForReadiness } from './coach.js';
+
 const CHECK_SKILLS = new Set(['check-turn', 'check-lane']);
 const doneOldestFirst = (drives) => drives.filter((d) => d.status === 'done' && d.report).sort((a, b) => a.createdAt - b.createdAt);
 
@@ -181,7 +183,7 @@ export function readyVerdict(drives, readinessResult) {
   for (const r of mocks) run = r === 'pass' ? run + 1 : 0;
   // A skill still marked "Practise" (or never seen) blocks a yes, even at 85%+.
   // 'not-checked' skills (the coach couldn't measure them on these drives) don't count either way.
-  const notReady = (readinessResult?.items || []).filter((i) => i.skill && !['ready', 'not-checked'].includes(i.status)).length;
+  const notReady = (readinessResult?.items || []).filter((i) => countsForReadiness(i) && i.status !== 'ready').length;
   const spots = troubleSpots(done).length;
   const items = [
     { key: 'percent', ok: (readinessResult?.percent ?? 0) >= READY_RULES.percent, value: readinessResult?.percent ?? null },

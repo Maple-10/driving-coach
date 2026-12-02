@@ -67,7 +67,9 @@ export class DriveRecorder {
     const mimeType = pickType();
     const add = (cam, stream, bps) => {
       if (!stream) return;
-      const mr = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: bps });
+      // a key frame every second, so checking can jump through the video fast
+      // (browsers otherwise add almost none; phones that don't know this option ignore it)
+      const mr = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: bps, videoKeyFrameIntervalDuration: 1000 });
       mr.ondataavailable = (e) => { if (e.data && e.data.size) this.pending.push(local.addChunk(this.rec, cam, e.data)); };
       mr.start(CHUNK_MS);
       this.recorders.push(mr);

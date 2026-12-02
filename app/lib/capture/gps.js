@@ -40,12 +40,13 @@ export function pointSegM(p, a, b) {
 const angDiff = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
 
 // The posted limit (km/h) at one GPS fix, or null when we can't be sure.
-// ways: [{ s: limit km/h, p: [[lat, lng], ...], oneway?: bool }]
+// ways: [{ s: limit km/h | null, p: [[lat, lng], ...], oneway?: bool, c?: 'r' | 'b' }]
 export function limitAt(fix, ways, o = GPS) {
   if (fix.lat == null || (fix.acc != null && fix.acc > o.maxAccM)) return null;
   const p = [fix.lat, fix.lng];
   const near = [];
   for (const w of ways) {
+    if (w.s == null) continue; // a mapped street with no posted limit: never guess
     let best = null;
     for (let i = 1; i < w.p.length; i++) {
       const r = pointSegM(p, w.p[i - 1], w.p[i]);

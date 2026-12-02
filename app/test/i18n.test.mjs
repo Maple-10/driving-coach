@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { LANGS, t, setLang, pickLang } from '../lib/i18n.js';
 import { G2_CHECKLIST, SKILL_COPY } from '../lib/coach.js';
 import { BADGES } from '../lib/practice.js';
+import { MISSED_KINDS } from '../lib/tester.js';
 
 const here = new URL('..', import.meta.url);
 const src = readFileSync(new URL('main.js', here), 'utf8');
@@ -18,6 +19,7 @@ export function usedKeys() {
   for (const i of G2_CHECKLIST) keys.add(i.label);
   for (const c of Object.values(SKILL_COPY)) { keys.add(c.title); keys.add(c.tip); keys.add(c.why); }
   for (const b of BADGES) { keys.add(b.title); keys.add(b.how); }
+  for (const m of MISSED_KINDS) keys.add(m.label);
   for (const l of ['Left and right turns', 'Lane changes', 'Stop signs']) keys.add(l);
   const cloud = readFileSync(new URL('lib/cloud.js', here), 'utf8');
   for (const m of cloud.matchAll(/return '((?:\\.|[^'])*)';/g)) keys.add(m[1].replace(/\\'/g, "'"));

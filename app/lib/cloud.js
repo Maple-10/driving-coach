@@ -62,7 +62,7 @@ export function friendlyAuthError(err) {
 
 const PART = 2500; // samples per piece, keeps each piece well under Firestore's 1 MB limit
 
-function summaryOf(drive) {
+export function summaryOf(drive) {
   return {
     id: drive.id,
     createdAt: drive.createdAt,
@@ -82,7 +82,7 @@ function columns(rows, fields) {
   return out;
 }
 
-function partsOf(drive) {
+export function partsOf(drive) {
   const parts = [];
   const add = (kind, rows, fields) => {
     for (let i = 0; i < (rows || []).length; i += PART) {
@@ -119,6 +119,13 @@ export async function removeDrive(id) {
   parts.docs.forEach((d) => batch.delete(d.ref));
   batch.delete(fb.doc(firestore, 'users', uid, 'drives', id));
   await batch.commit();
+}
+
+// --- error reports (lib/errors.js) ---------------------------------------------
+// errors/{auto id}: write-only from the app (the rules allow create, never read).
+export async function pushError(note) {
+  if (!currentUser) return;
+  await fb.setDoc(fb.doc(fb.collection(firestore, 'errors')), { ...note, uid: currentUser.uid });
 }
 
 // --- account deletion -----------------------------------------------------------
