@@ -500,4 +500,11 @@ export default {
   "A missing mirror check": "Un coup d’œil au rétroviseur oublié",
   "Speeding": "Excès de vitesse",
   "Something else": "Autre chose",
+  "We sent you an email. Tap the link in it to confirm your address.": "Nous vous avons envoyé un courriel. Touchez le lien qu'il contient pour confirmer votre adresse.",
+  "Confirm your email": "Confirmez votre adresse courriel",
+  "We sent a link to {email}. Tap it to confirm this address is yours. Check your spam folder if you don't see it.": "Nous avons envoyé un lien à {email}. Touchez-le pour confirmer que cette adresse est la vôtre. Vérifiez vos courriels indésirables si vous ne le voyez pas.",
+  "Send the email again": "Renvoyer le courriel",
+  "Sent. Check your inbox.": "Envoyé. Consultez votre boîte de réception.",
+  "Already sent. Wait a few minutes before asking again.": "Déjà envoyé. Attendez quelques minutes avant de redemander.",
+  "Couldn't send the email. Check your connection and try again.": "Impossible d'envoyer le courriel. Vérifiez votre connexion et réessayez.",
 };

@@ -500,4 +500,11 @@ export default {
   "A missing mirror check": "漏看后视镜",
   "Speeding": "超速",
   "Something else": "其他情况",
+  "We sent you an email. Tap the link in it to confirm your address.": "我们已给你发送了一封电子邮件。点按其中的链接以确认你的邮箱地址。",
+  "Confirm your email": "确认你的电子邮箱",
+  "We sent a link to {email}. Tap it to confirm this address is yours. Check your spam folder if you don't see it.": "我们已向 {email} 发送了一个链接。点按它以确认这个地址属于你。如果没看到，请查看垃圾邮件文件夹。",
+  "Send the email again": "重新发送邮件",
+  "Sent. Check your inbox.": "已发送。请查看收件箱。",
+  "Already sent. Wait a few minutes before asking again.": "已经发送过了。请等几分钟再重新请求。",
+  "Couldn't send the email. Check your connection and try again.": "无法发送邮件。请检查网络连接后重试。",
 };

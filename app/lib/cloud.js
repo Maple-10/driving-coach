@@ -40,7 +40,26 @@ export async function signInGoogle() {
   return fb.signInWithPopup(auth, provider);
 }
 export const signInEmail = (email, pw) => fb.signInWithEmailAndPassword(auth, email, pw);
-export const signUpEmail = (email, pw) => fb.createUserWithEmailAndPassword(auth, email, pw);
+// New email accounts get Google's free "confirm your email" message, in the
+// app's language. A failed send never stops the sign-up; Settings offers a resend.
+export async function signUpEmail(email, pw, langCode) {
+  const cred = await fb.createUserWithEmailAndPassword(auth, email, pw);
+  try { await sendVerification(langCode, cred.user); } catch (e) { console.warn('Confirmation email not sent', e); }
+  return cred;
+}
+export async function sendVerification(langCode, u = currentUser) {
+  if (!u) return;
+  if (langCode) auth.languageCode = langCode;
+  await fb.sendEmailVerification(u);
+}
+// Email-and-password accounts that haven't tapped the link yet (Google accounts are already confirmed).
+export const needsEmailCheck = (u = currentUser) => !!u && !u.emailVerified && (u.providerData || []).some((p) => p.providerId === 'password');
+// Ask Google whether the link has been tapped since sign-in.
+export async function refreshUser() {
+  if (!currentUser) return false;
+  await fb.reload(currentUser);
+  return !!currentUser.emailVerified;
+}
 export const resetPassword = (email) => fb.sendPasswordResetEmail(auth, email);
 export const signOutUser = () => fb.signOut(auth);
 

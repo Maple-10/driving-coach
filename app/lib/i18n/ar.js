@@ -500,4 +500,11 @@ export default {
   "A missing mirror check": "نظرة منسية إلى المرآة",
   "Speeding": "سرعة زائدة",
   "Something else": "شيء آخر",
+  "We sent you an email. Tap the link in it to confirm your address.": "أرسلنا إليك رسالة بريد إلكتروني. اضغط على الرابط فيها لتأكيد عنوانك.",
+  "Confirm your email": "أكّد بريدك الإلكتروني",
+  "We sent a link to {email}. Tap it to confirm this address is yours. Check your spam folder if you don't see it.": "أرسلنا رابطًا إلى {email}. اضغط عليه لتأكيد أن هذا العنوان لك. تحقق من مجلد الرسائل غير المرغوب فيها إذا لم تجده.",
+  "Send the email again": "أرسل الرسالة مرة أخرى",
+  "Sent. Check your inbox.": "تم الإرسال. تحقق من بريدك الوارد.",
+  "Already sent. Wait a few minutes before asking again.": "أُرسلت بالفعل. انتظر بضع دقائق قبل الطلب مرة أخرى.",
+  "Couldn't send the email. Check your connection and try again.": "تعذّر إرسال الرسالة. تحقق من اتصالك وحاول مرة أخرى.",
 };
