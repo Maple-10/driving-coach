@@ -507,4 +507,10 @@ export default {
   "Sent. Check your inbox.": "تم الإرسال. تحقق من بريدك الوارد.",
   "Already sent. Wait a few minutes before asking again.": "أُرسلت بالفعل. انتظر بضع دقائق قبل الطلب مرة أخرى.",
   "Couldn't send the email. Check your connection and try again.": "تعذّر إرسال الرسالة. تحقق من اتصالك وحاول مرة أخرى.",
+  "Dryv is a practice tool. It is not affiliated with the Government of Ontario, the Ministry of Transportation or DriveTest.": "Dryv أداة للتدريب. وهي غير تابعة لحكومة أونتاريو أو وزارة النقل أو DriveTest.",
+  "Couldn't open the sample drive.": "تعذّر فتح الرحلة النموذجية.",
+  "See a sample drive": "شاهد رحلة نموذجية",
+  "Sample drive": "رحلة نموذجية",
+  "This is a sample drive, so you can see what Dryv shows after you park. On your own drives, tap Watch to see those 5 seconds from the road and from you, side by side.": "هذه رحلة نموذجية لترى ما يعرضه Dryv بعد أن تركن سيارتك. في رحلاتك الخاصة، اضغط على «شاهد» لترى تلك الثواني الخمس من الطريق ومنك جنبًا إلى جنب.",
+  "Help and contact": "المساعدة والتواصل",
 };

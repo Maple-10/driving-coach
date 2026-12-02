@@ -1,7 +1,7 @@
 // Offline support: the app and its models are kept on the phone after the
 // first visit, so it opens instantly and works with no signal.
 // Bump VERSION whenever app files change.
-const VERSION = 'v15';
+const VERSION = 'v16';
 const CORE = [
   './', './index.html', './styles.css', './main.js', './config.js', './manifest.webmanifest',
   './lib/analysis.js', './lib/coach.js', './lib/store.js', './lib/drives.js', './lib/cloud.js',
@@ -11,7 +11,7 @@ const CORE = [
   './lib/capture/events.js', './lib/capture/fuse.js', './lib/capture/glance.js', './lib/capture/gps.js', './lib/capture/headpose.js',
   './lib/capture/headway.js', './lib/capture/imu.js', './lib/capture/lanes.js', './lib/capture/signal.js', './vendor/firebase.mjs',
   './practice.css', './icons/icon.svg', './icons/icon-192.png',
-  './privacy.html', './terms.html', './safety.html', './legal.css', './legal.js',
+  './privacy.html', './terms.html', './safety.html', './support.html', './sample/drive.json', './legal.css', './legal.js',
 ];
 const HEAVY = [
   './vendor/vision_bundle.mjs', './vendor/wasm/vision_wasm_internal.js', './vendor/wasm/vision_wasm_internal.wasm',

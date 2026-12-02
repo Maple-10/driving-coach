@@ -507,4 +507,10 @@ export default {
   "Sent. Check your inbox.": "已发送。请查看收件箱。",
   "Already sent. Wait a few minutes before asking again.": "已经发送过了。请等几分钟再重新请求。",
   "Couldn't send the email. Check your connection and try again.": "无法发送邮件。请检查网络连接后重试。",
+  "Dryv is a practice tool. It is not affiliated with the Government of Ontario, the Ministry of Transportation or DriveTest.": "Dryv 是一款练习工具，与安大略省政府、交通部或 DriveTest 均无关联。",
+  "Couldn't open the sample drive.": "无法打开示例驾驶。",
+  "See a sample drive": "查看示例驾驶",
+  "Sample drive": "示例驾驶",
+  "This is a sample drive, so you can see what Dryv shows after you park. On your own drives, tap Watch to see those 5 seconds from the road and from you, side by side.": "这是一个示例驾驶，让你了解停车后 Dryv 会显示什么。在你自己的驾驶中，点按“观看”即可并排查看道路和你自己的那 5 秒画面。",
+  "Help and contact": "帮助与联系",
 };

@@ -507,4 +507,10 @@ export default {
   "Sent. Check your inbox.": "Enviado. Revisa tu bandeja de entrada.",
   "Already sent. Wait a few minutes before asking again.": "Ya se envió. Espera unos minutos antes de pedirlo otra vez.",
   "Couldn't send the email. Check your connection and try again.": "No se pudo enviar el correo. Revisa tu conexión e inténtalo de nuevo.",
+  "Dryv is a practice tool. It is not affiliated with the Government of Ontario, the Ministry of Transportation or DriveTest.": "Dryv es una herramienta de práctica. No está afiliada al Gobierno de Ontario, al Ministerio de Transporte ni a DriveTest.",
+  "Couldn't open the sample drive.": "No se pudo abrir el trayecto de ejemplo.",
+  "See a sample drive": "Ver un trayecto de ejemplo",
+  "Sample drive": "Trayecto de ejemplo",
+  "This is a sample drive, so you can see what Dryv shows after you park. On your own drives, tap Watch to see those 5 seconds from the road and from you, side by side.": "Este es un trayecto de ejemplo, para que veas lo que Dryv muestra después de estacionar. En tus propios trayectos, toca Ver para ver esos 5 segundos de la carretera y de ti, uno al lado del otro.",
+  "Help and contact": "Ayuda y contacto",
 };

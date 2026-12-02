@@ -148,6 +148,18 @@ const agreeLine = () => `<p class="muted small center legal-line">${t('By contin
   privacy: `<a href="${legalHref('privacy')}">${t('Privacy Policy')}</a>`,
 })}</p>`;
 
+const notOfficialLine = () => `<p class="muted small center legal-line">${t('Dryv is a practice tool. It is not affiliated with the Government of Ontario, the Ministry of Transportation or DriveTest.')}</p>`;
+
+// The built-in sample drive (made by tools/make-sample.mjs), so anyone can see a
+// drive summary without driving, App Store reviewers included. It is never saved,
+// synced or counted toward readiness.
+async function loadSampleDrive() {
+  const res = await fetch('./sample/drive.json');
+  if (!res.ok) throw new Error(t("Couldn't open the sample drive."));
+  const { durationSec, report } = await res.json();
+  return { id: 'sample', sample: true, status: 'done', mode: 'practice', createdAt: Date.now(), durationSec, report, hasDriverVideo: true };
+}
+
 // --- language ---------------------------------------------------------------------
 const langSelect = (cls = '') => `<select class="lang-select ${cls}" aria-label="${t('Language')}">${LANGS.map((l) => `<option value="${l.code}" ${l.code === lang().code ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>`;
 function wireLangSelect(root, redraw) {
@@ -181,7 +193,9 @@ screens.welcome = async () => {
     <div class="spacer"></div>
     <button class="primary full" id="go" disabled>${t('Continue')}</button>
     <a class="ghost center" href="#/try">${t('Or try the 10-second shoulder check first')}</a>
+    <a class="ghost center" href="#/sample">${t('See a sample drive')}</a>
     ${agreeLine()}
+    ${notOfficialLine()}
   `);
   wireLangSelect(root, () => { leave(); screens.welcome(); });
   const agree = root.querySelector('#agree'), btn = root.querySelector('#go');
@@ -287,6 +301,7 @@ screens.home = async () => {
     <div class="stack" style="gap:6px">
       <button class="primary full" data-go="#/setup">${I.play} ${t('Start a drive')}</button>
       <button class="ghost" data-go="#/upload">${I.upload} ${t('Upload videos instead')}</button>
+      ${done.length ? '' : `<a class="ghost center" href="#/sample">${t('See a sample drive')}</a>`}
       <p class="muted small center">${t('Mount your phone first. The coach stays quiet until you park.')}</p>
     </div>
   `);
@@ -513,23 +528,27 @@ screens.analyse = async (id) => {
   }
 };
 
-screens.drive = async (id) => {
-  const drive = await getDrive(id);
+screens.sample = async () => screens.drive('sample', await loadSampleDrive());
+
+screens.drive = async (id, sample = null) => {
+  const drive = sample || await getDrive(id);
   if (!drive) return go('#/');
   if (drive.status !== 'done') return go(`#/analyse/${id}`);
+  const consent = sample ? !!(await local.get('consent')) : true;
   const rep = drive.report;
-  const all = (await listDrives()).filter((d) => d.status === 'done');
+  const all = sample ? [drive] : (await listDrives()).filter((d) => d.status === 'done');
   const prev = all.filter((d) => d.createdAt < drive.createdAt)[0];
   const fixes = rep.fixes;
-  const canWatch = !drive.remoteOnly;
+  const canWatch = !drive.remoteOnly && !sample;
   const bad = rep.events.filter((e) => !e.ok).length;
   const mock = drive.mode === 'mock' ? mockVerdict(rep, drive.durationSec) : null;
-  const fresh = newBadgesFor(drive, all);
-  const fixedNow = drive.remoteOnly ? [] : spotsFixedBy(drive, all);
-  const tester = !drive.remoteOnly && !!(await local.get('tester'));
+  const fresh = sample ? [] : newBadgesFor(drive, all);
+  const fixedNow = drive.remoteOnly || sample ? [] : spotsFixedBy(drive, all);
+  const tester = !drive.remoteOnly && !sample && !!(await local.get('tester'));
   const root = render(`
-    ${topBar('#/', '')}
-    <p class="eyebrow" style="margin-top:-8px">${mock ? `${t('Mock G2 test')} · ` : ''}${esc(driveMeta(drive))}</p>
+    ${topBar(consent ? '#/' : '#/welcome', '')}
+    <p class="eyebrow" style="margin-top:-8px">${sample ? `${t('Sample drive')} · ` : ''}${mock ? `${t('Mock G2 test')} · ` : ''}${esc(driveMeta(drive))}</p>
+    ${sample ? `<p class="note">${t('This is a sample drive, so you can see what Dryv shows after you park. On your own drives, tap Watch to see those 5 seconds from the road and from you, side by side.')}</p>` : ''}
     ${mock ? mockCard(mock, drive, canWatch) : `
     <div class="score-row">
       <div class="score-stage" data-tilt="14" style="view-transition-name:score-${esc(drive.id)}">${slab(`<span class="score-num${rep.score >= 100 ? ' wide' : ''}">${rep.score ?? '–'}</span>`, { cls: `score-block ${rep.score == null ? 'none' : ''}`, layers: 10 })}</div>
@@ -552,7 +571,7 @@ screens.drive = async (id) => {
         </div>`).join('')}
       </div>` : rep.score != null ? `<div class="good"><h3>${t('Nothing to fix on this drive.')}</h3></div>` : ''}
     ${wentWell(rep)}
-    ${!canWatch ? `<p class="muted small">${t('Replays are on the phone that recorded this drive.')}</p>` : ''}
+    ${drive.remoteOnly ? `<p class="muted small">${t('Replays are on the phone that recorded this drive.')}</p>` : ''}
     ${rep.events.length ? `
       <details class="more card" style="padding:6px 18px">
         <summary>${bad ? t('Every moment checked ({n}, {bad} to look at)', { n: rep.events.length, bad }) : t('Every moment checked ({n})', { n: rep.events.length })}</summary>
@@ -578,11 +597,13 @@ screens.drive = async (id) => {
       </details>` : ''}
     ${tester ? testerCard(drive) : ''}
     <div class="spacer"></div>
+    ${sample ? `<button class="primary full" data-go="${consent ? '#/setup' : '#/welcome'}">${consent ? `${I.play} ${t('Start a drive')}` : t('Continue')}</button>` : `
     <button class="primary full" data-go="#/readiness">${t('See G2 readiness')}</button>
-    <button class="ghost danger" id="del">${t('Delete this drive')}</button>
+    <button class="ghost danger" id="del">${t('Delete this drive')}</button>`}
   `);
   wireCommon(root);
   if (tester) wireTester(root, drive);
+  if (sample) return;
   root.querySelector('#del').onclick = async () => {
     if (!confirm(t("Delete this drive and its videos? This can't be undone."))) return;
     await deleteDrive(drive.id);
@@ -851,12 +872,15 @@ screens.settings = async () => {
       <a class="ghost" href="${legalHref('privacy')}">${t('Privacy Policy')}</a>
       <a class="ghost" href="${legalHref('terms')}">${t('Terms of Use')}</a>
       <a class="ghost" href="${legalHref('safety')}">${t('Driving safety')}</a>
+      <a class="ghost" href="${legalHref('support')}">${t('Help and contact')}</a>
+      <a class="ghost" href="#/sample">${t('See a sample drive')}</a>
+      ${notOfficialLine()}
     </div>
     <div class="card stack">
       <h3>${t('For testing')}</h3>
       <label class="switch-row"><span class="grow"><strong>${t('Tester mode')}</strong><br><span class="muted small">${t('For checking Dryv on real drives: note what it missed on each drive and download the numbers (never video).')}</span></span>
         <input type="checkbox" id="tester" ${tester ? 'checked' : ''}></label>
-      <a class="ghost" href="./lab/">${t('Open the camera test lab')}</a>
+      ${isNativeApp() ? '' : `<a class="ghost" href="./lab/">${t('Open the camera test lab')}</a>`}
     </div>
   `);
   wireCommon(root);
@@ -1324,7 +1348,7 @@ async function route() {
   const parts = (location.hash.replace(/^#\/?/, '') || '').split('/');
   const name = parts[0] || 'home';
   const consent = await local.get('consent');
-  const open = ['welcome', 'try']; // the shoulder-check test records nothing, so anyone can try it
+  const open = ['welcome', 'try', 'sample']; // these record nothing, so anyone can open them
   if (!consent && !open.includes(name)) return go('#/welcome');
   if (cloud.cloudEnabled && !cloud.user() && ![...open, 'signin'].includes(name)) return go('#/signin');
   if (name === 'signin' && cloud.user()) return go('#/');
