@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launch screen: midnight with the Dryv logo centred (never stretched). Made by tools/make-icons.mjs. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/ic_launcher_background"/>
+    <item>
+        <bitmap android:gravity="center" android:src="@drawable/splash_mark"/>
+    </item>
+</layer-list>
