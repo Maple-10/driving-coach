@@ -4,7 +4,7 @@ import * as cloud from './lib/cloud.js';
 import { saveDrive, listDrives, getDrive, deleteDrive, syncPending, forgetSynced } from './lib/drives.js';
 import { buildReport, readiness, readinessLine, applyFeedback } from './lib/coach.js';
 import { transition, setDirection, wireTilt, wirePresses, slab, haptic } from './lib/motion.js';
-import { brandHTML, brandHeroHTML, dialSVG } from './lib/brand.js';
+import { brandHTML, brandHeroHTML, dialSVG, startSweeps, wakeDial, followDial } from './lib/brand.js';
 import { startLeaves } from './lib/leaves.js';
 import { t, setLang, pickLang, LANGS, lang } from './lib/i18n.js';
 import { isNativeApp } from './lib/native.js';
@@ -197,6 +197,7 @@ screens.welcome = async () => {
     ${agreeLine()}
     ${notOfficialLine()}
   `);
+  startSweeps(root);
   wireLangSelect(root, () => { leave(); screens.welcome(); });
   const agree = root.querySelector('#agree'), btn = root.querySelector('#go');
   agree.onchange = () => { btn.disabled = !agree.checked; };
@@ -235,6 +236,7 @@ screens.signin = async () => {
       </div>
       ${agreeLine()}
     `);
+    startSweeps(root);
     if (root.querySelector('#google')) root.querySelector('#google').onclick = async () => {
       try { await cloud.signInGoogle(); } catch (e) { draw(t(cloud.friendlyAuthError(e))); }
     };
@@ -267,6 +269,7 @@ screens.home = async () => {
   const r = readiness(done);
   const last = done[0];
   const test = (await local.get('test')) || {};
+  const redraw = quiet === location.hash; // a quiet refresh while the person is looking: don't replay the sweep
   const root = render(`
     <div class="top">${brandHTML()}<button class="icon-btn right" data-go="#/settings" aria-label="${t('Settings')}">${I.gear}</button></div>
     <div class="stack" style="gap:4px">
@@ -275,7 +278,7 @@ screens.home = async () => {
     </div>
     <a class="hero" href="#/readiness" aria-label="${esc(t('G2 readiness {n} percent', { n: r.percent ?? 0 }))}">
       <div class="dial-hero">
-        ${dialSVG({ pct: (r.percent ?? 0) / 100, size: 216, cls: `start${r.percent >= 100 ? ' ready' : ''}`, label: t('Readiness dial') })}
+        ${dialSVG({ pct: (r.percent ?? 0) / 100, size: 216, cls: r.percent >= 100 ? 'ready' : '', label: t('Readiness dial') })}
         <div><div class="lbl">${t('G2 readiness')}</div><div class="pct">${r.percent == null ? '–' : `${r.percent}<small>%</small>`}</div></div>
       </div>
       <div class="hero-text">
@@ -305,8 +308,8 @@ screens.home = async () => {
       <p class="muted small center">${t('Mount your phone first. The coach stays quiet until you park.')}</p>
     </div>
   `);
-  // Swing the needle up to the reader's readiness once the screen is in.
-  requestAnimationFrame(() => requestAnimationFrame(() => root.querySelector('.dial.start')?.classList.remove('start')));
+  // The needle wakes up: sweeps to the top, then settles on the reader's readiness.
+  if (!redraw) wakeDial(root.querySelector('.dial-hero .dial'), (r.percent ?? 0) / 100);
   wireCommon(root);
   animateRings(root);
 };
@@ -1291,6 +1294,7 @@ screens.try = async () => {
   wireCommon(root);
   const $ = (id) => root.querySelector(id);
   let stream = null, alive = true, timer = null;
+  const gauge = followDial($('#gauge svg'));
   onLeave(() => { alive = false; clearTimeout(timer); stream?.getTracks().forEach((tr) => tr.stop()); });
   const words = {
     settle: [t('Look straight ahead.'), t('Hold still for a moment while the coach learns where "ahead" is.')],
@@ -1315,8 +1319,7 @@ screens.try = async () => {
           const yaw = await readYaw(v).catch(() => null);
           const st = test.feed(yaw);
           if (yaw != null) noFaceSince = Date.now();
-          $('#gauge').style.setProperty('--needle', `${72 - st.peak * 144}deg`);
-          $('#gauge').querySelector('.needle')?.setAttribute('transform', `rotate(${72 - st.peak * 144} 36 50)`);
+          gauge(st.peak);
           if (st.step !== last) {
             if (['centre', 'done'].includes(st.step)) { haptic(30); const id = st.step === 'centre' ? '#s1' : '#s2'; $(id).classList.add('ok'); $(id).querySelector('svg').outerHTML = I.check; }
             last = st.step;

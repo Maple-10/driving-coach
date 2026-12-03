@@ -83,3 +83,82 @@ export const brandHTML = () => `<div class="brand">${dialSVG({ size: 44, mode: '
 // The big centred lockup for first impressions (welcome, sign-in): Dial above the wordmark.
 export const brandHeroHTML = ({ dial = 124, word = 38 } = {}) =>
   `<div class="brand-hero">${dialSVG({ size: dial, mode: 'full', label: '', depth: true, cls: 'sweep' })}${wordmarkSVG({ height: word, weight: 12.5 })}</div>`;
+
+// --- Moving the needle -----------------------------------------------------------
+// The needle is turned by rewriting its SVG transform attribute every frame.
+// That works the same in every browser, including Safari and Chrome on iPhone,
+// where CSS transforms on SVG parts can be skipped or left unpainted.
+
+// Needle angle (SVG degrees) for a readiness fraction 0..1: +72 = bottom, -72 = top.
+export const needleDeg = (p) => 72 - Math.max(0, Math.min(1, Number(p) || 0)) * 144;
+export const setNeedle = (svg, deg) => {
+  for (const n of svg.querySelectorAll('.needle')) n.setAttribute('transform', `rotate(${f(deg)} 36 50)`);
+};
+const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2); // smooth in and out
+const easeOut = (x) => 1 - (1 - x) ** 3;
+const prefersLessMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Plays a list of [ms, degrees, easing] stops. Waits until the Dial is on screen
+// (screens are built off-page first), and stops if the Dial leaves the page.
+function play(svg, stops, { loop = false } = {}) {
+  const total = stops[stops.length - 1][0];
+  let t0 = null, seen = false;
+  const frame = (now) => {
+    if (!svg.isConnected) { if (!seen) requestAnimationFrame(frame); return; }
+    seen = true;
+    if (t0 == null) t0 = now;
+    let t = now - t0;
+    if (loop) t %= total;
+    let i = 1;
+    while (i < stops.length - 1 && t > stops[i][0]) i++;
+    const [ta, da] = stops[i - 1], [tb, db, fn = ease] = stops[i];
+    const x = Math.max(0, Math.min(1, (t - ta) / (tb - ta || 1)));
+    setNeedle(svg, da + (db - da) * fn(x));
+    if (loop || now - t0 < total) requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+// Home: like a car's gauges waking up, the needle sweeps to the top, then
+// settles on the reader's readiness. It moves even at 0%, so it never looks frozen.
+// With Reduce Motion on, it makes the same trip once, slower, without the bounce.
+export function wakeDial(svg, pct) {
+  if (!svg) return;
+  const end = needleDeg(pct), top = -64;
+  setNeedle(svg, 72);
+  play(svg, prefersLessMotion()
+    ? [[0, 72], [900, top], [2100, end]]
+    : [[0, 72], [250, 72], [1050, top], [1250, top + 6], [1400, top + 2], [2500, Math.min(72, end + 5), easeOut], [2800, end]]);
+}
+
+// Welcome and sign-in: the big 3D Dial keeps sweeping, then rests a moment, on a loop.
+// With Reduce Motion on, it sweeps once and rests at about three quarters.
+export function sweepDial(svg) {
+  if (!svg) return;
+  setNeedle(svg, 48);
+  if (prefersLessMotion()) return play(svg, [[0, 72], [900, -64], [2100, -30]]);
+  play(svg, [[0, 48], [400, 48], [2680, -64], [3160, -52], [3520, -58], [4600, -30], [6400, 48]], { loop: true });
+}
+
+// Starts the sweeping Dials (welcome, sign-in) on a freshly drawn screen.
+export const startSweeps = (root) => root.querySelectorAll('.dial.sweep').forEach((svg) => sweepDial(svg));
+
+// A live Dial (the shoulder check test): returns a function that takes a
+// fraction 0..1. The needle glides toward the newest value instead of jumping.
+export function followDial(svg) {
+  if (!svg) return () => {};
+  let target = 72, now = 72, running = false;
+  const step = () => {
+    if (!svg.isConnected) { running = false; return; }
+    now += (target - now) * 0.18;
+    if (Math.abs(target - now) < 0.05) now = target;
+    setNeedle(svg, now);
+    running = now !== target;
+    if (running) requestAnimationFrame(step);
+  };
+  setNeedle(svg, now);
+  return (p) => {
+    target = needleDeg(p);
+    if (!running && target !== now) { running = true; requestAnimationFrame(step); }
+  };
+}
