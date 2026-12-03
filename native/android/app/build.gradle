@@ -7,8 +7,9 @@ android {
         applicationId "ca.dryv.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // CI sets these (see .github/workflows/ship-android.yml); local builds use 1 / 1.0.
+        versionCode((System.getenv("DRYV_VERSION_CODE") ?: "1") as Integer)
+        versionName(System.getenv("DRYV_VERSION_NAME") ?: "1.0")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,8 +17,24 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Release builds are signed with the Play upload key when CI provides it
+    // (secrets ANDROID_UPLOAD_KEYSTORE and ANDROID_UPLOAD_KEY_PASSWORD). The key
+    // never lives in the repo. Without it, the release build is left unsigned.
+    def uploadKeystore = System.getenv("DRYV_UPLOAD_KEYSTORE")
+    signingConfigs {
+        if (uploadKeystore) {
+            release {
+                storeFile file(uploadKeystore)
+                storeType "pkcs12"
+                storePassword System.getenv("DRYV_UPLOAD_KEY_PASSWORD")
+                keyAlias "dryv-upload"
+                keyPassword System.getenv("DRYV_UPLOAD_KEY_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         release {
+            if (uploadKeystore) { signingConfig signingConfigs.release }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
