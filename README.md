@@ -45,6 +45,10 @@ If a phone can't use both cameras at once in the browser (all iPhones, many Andr
 
 All thresholds are in `app/lib/analysis.js` (`DEFAULTS`). They are first guesses and need tuning on real drives.
 
+## Test Pass
+
+Free to start: 3 free drives, then a one-time CA$39 **Test Pass** (G2 and G, until you pass), bought through Apple, Google Play or by card on dryv.ca, all via RevenueCat, with Firebase as the record of who has it. It stays switched off until the keys in `app/config.js` are set. See `docs/test-pass-setup.md`.
+
 ## Privacy
 
 Videos never leave the phone. The account stores the score, mistakes and the drive's measurements (GPS route points with speed and heading, head angle, picture movement; no images or sound) so progress follows the user and so the rules can be tuned later. People can delete a drive, or their whole account and its data (Settings, Delete account).

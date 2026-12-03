@@ -13,6 +13,7 @@ export function transition(swap) {
   if (!document.startViewTransition || reducedMotion() || document.visibilityState !== 'visible') { swap(); return false; }
   document.documentElement.dataset.nav = direction;
   const vt = document.startViewTransition(swap);
+  vt.ready.catch(() => {}); // skipped when another screen change starts first: not an error
   vt.finished.finally(() => { delete document.documentElement.dataset.nav; });
   direction = 'forward';
   return true;

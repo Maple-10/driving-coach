@@ -1,5 +1,6 @@
 // Sign-in and syncing on Google Cloud (Firebase Auth and Firestore).
-// Everything here fits Firebase's free plan: no billing account needed.
+// Sign-in and syncing fit Firebase's free allowance. The Test Pass needs the
+// pay-as-you-go (Blaze) plan for one small function that RevenueCat calls.
 // Only scores, mistakes and the drive's numbers are synced. Videos never leave
 // the phone. If app/config.js has no settings, the app runs on this phone only.
 
@@ -157,6 +158,29 @@ export function signedInRecently(u = currentUser) {
   const at = Date.parse(u?.metadata?.lastSignInTime || '');
   return Number.isFinite(at) && Date.now() - at < RECENT_MS;
 }
+// --- Test Pass ---------------------------------------------------------------
+// Who has the pass: RevenueCat's function on our Firebase project puts the
+// active entitlements on the person's sign-in token (custom claim). Only that
+// function can set it, so the account is the source of truth.
+export async function passClaims(entitlement, refresh = false) {
+  if (!currentUser) return false;
+  const { claims } = await fb.getIdTokenResult(currentUser, refresh);
+  return Array.isArray(claims.revenueCatEntitlements) && claims.revenueCatEntitlements.includes(entitlement);
+}
+
+// Free drives used, kept on the account so deleting drives doesn't reset it.
+// firestore.rules only lets this number go up by one at a time.
+export async function drivesUsed() {
+  if (!currentUser) return null;
+  const snap = await fb.getDoc(fb.doc(firestore, 'users', currentUser.uid));
+  const n = snap.exists() ? snap.data().drivesUsed : 0;
+  return Number.isInteger(n) ? n : 0;
+}
+export async function countDrive() {
+  if (!currentUser) return;
+  await fb.setDoc(fb.doc(firestore, 'users', currentUser.uid), { drivesUsed: fb.increment(1) }, { merge: true });
+}
+
 export async function deleteAccount() {
   if (!currentUser) return;
   if (!signedInRecently()) throw Object.assign(new Error('Sign in again first'), { code: 'auth/requires-recent-login' });
@@ -168,6 +192,7 @@ export async function deleteAccount() {
     parts.docs.forEach((p) => refs.push(p.ref));
     refs.push(d.ref);
   }
+  refs.push(fb.doc(firestore, 'users', uid));
   for (let i = 0; i < refs.length; i += 400) {
     const batch = fb.writeBatch(firestore);
     refs.slice(i, i + 400).forEach((r) => batch.delete(r));

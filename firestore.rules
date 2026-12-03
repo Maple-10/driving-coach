@@ -11,6 +11,21 @@ service cloud.firestore {
       return v is string && v.size() <= max;
     }
 
+    // users/{uid}: how many free drives this person has used (lib/cloud.js countDrive).
+    // It can only go up, one drive at a time, so deleting drives doesn't reset it.
+    match /users/{uid} {
+      allow read, delete: if owner(uid);
+      allow create: if owner(uid)
+        && request.resource.data.keys().hasOnly(['drivesUsed'])
+        && request.resource.data.drivesUsed == 1;
+      allow update: if owner(uid)
+        && request.resource.data.keys().hasOnly(['drivesUsed'])
+        && request.resource.data.drivesUsed == resource.data.drivesUsed + 1;
+    }
+
+    // customers/{uid} and revenuecat_events: written only by RevenueCat's function
+    // (server side), never by the app. Nothing here lets the app read or write them.
+
     // users/{uid}/drives/{driveId}: one drive's summary and report (lib/cloud.js summaryOf)
     match /users/{uid}/drives/{driveId} {
       allow read, delete: if owner(uid);

@@ -7,7 +7,8 @@ import { transition, setDirection, wireTilt, wirePresses, slab, haptic } from '.
 import { brandHTML, brandHeroHTML, dialSVG } from './lib/brand.js';
 import { startLeaves } from './lib/leaves.js';
 import { t, setLang, pickLang, LANGS, lang, locale } from './lib/i18n.js';
-import { PASS, freeLeft, priceText } from './lib/pass.js';
+import { PASS, priceText } from './lib/pass.js';
+import * as billing from './lib/billing.js';
 import { isNativeApp } from './lib/native.js';
 import { APP_VERSION } from './lib/version.js';
 import { createReporter, watchErrors } from './lib/errors.js';
@@ -268,7 +269,7 @@ screens.home = async () => {
   const r = readiness(done);
   const last = done[0];
   const test = (await local.get('test')) || {};
-  const { used: freeUsed, hasPass } = await passState();
+  const pass = await billing.passState();
   const root = render(`
     <div class="top">${brandHTML()}<button class="icon-btn right" data-go="#/settings" aria-label="${t('Settings')}">${I.gear}</button></div>
     <div class="stack" style="gap:4px">
@@ -304,7 +305,7 @@ screens.home = async () => {
       <button class="primary full" data-go="#/setup">${I.play} ${t('Start a drive')}</button>
       <button class="ghost" data-go="#/upload">${I.upload} ${t('Upload videos instead')}</button>
       ${done.length ? '' : `<a class="ghost center" href="#/sample">${t('See a sample drive')}</a>`}
-      ${freeMeterHTML(freeUsed, hasPass)}
+      ${freeMeterHTML(pass)}
       <p class="muted small center">${t('Mount your phone first. The coach stays quiet until you park.')}</p>
     </div>
   `);
@@ -315,6 +316,7 @@ screens.home = async () => {
 };
 
 screens.setup = async (mode = 'practice') => {
+  if (!(await billing.mayStartDrive())) return go('#/pass/limit');
   const mock = mode === 'mock';
   const { openCameras, closeCameras } = await import('./lib/recorder.js');
   const root = render(`
@@ -424,6 +426,7 @@ screens.recording = async (mode = 'practice') => {
     const drive = { id, createdAt: Date.now() - durationSec * 1000, durationSec, source: videos.native ? 'app' : 'recorded', mode: mock ? 'mock' : 'practice', status: 'analysing', gps, imu, signal, offset, hasDriverVideo: !!videos.driver };
     await local.putVideos(id, videos);
     await saveDrive(drive);
+    billing.countDrive(durationSec).catch((e) => console.warn('Could not count the drive', e));
     await local.clearChunks(id);
     go(`#/analyse/${id}`);
   };
@@ -439,6 +442,7 @@ screens.recording = async (mode = 'practice') => {
 };
 
 screens.upload = async () => {
+  if (!(await billing.mayStartDrive())) return go('#/pass/limit');
   const root = render(`
     ${topBar('#/', t('Upload a drive'))}
     <div class="stack" style="gap:8px">
@@ -464,6 +468,7 @@ screens.upload = async () => {
     const id = newId();
     const createdAt = road.lastModified || Date.now();
     await local.putVideos(id, { road, driver: driver || null });
+    billing.countDrive(null).catch((e) => console.warn('Could not count the drive', e));
     await saveDrive({ id, createdAt, durationSec: null, source: 'upload', status: 'analysing', gps: null, offset: parseFloat(root.querySelector('#offset').value) || 0, hasDriverVideo: !!driver });
     go(`#/analyse/${id}`);
   };
@@ -844,6 +849,7 @@ screens.settings = async () => {
   const theme = await applyTheme();
   const tester = !!(await local.get('tester'));
   const u = cloud.user();
+  const pass = await billing.passState();
   let est = null;
   try { est = await navigator.storage?.estimate?.(); } catch { /* ignore */ }
   const root = render(`
@@ -855,6 +861,11 @@ screens.settings = async () => {
              : `<button class="primary" data-go="#/signin">${t('Sign in')}</button>`)
         : `<p class="muted">${t('This version keeps everything on this phone. Accounts turn on once the app is connected to Google Cloud.')}</p>`}
     </div>
+    ${pass.ready ? `<div class="card stack">
+      <h3>${t('Test Pass')}</h3>
+      ${pass.hasPass ? `<p class="muted">${t('Active. It keeps working until you pass.')}</p>`
+        : `<p class="muted">${pass.left === 1 ? t('1 free drive left') : t('{n} free drives left', { n: pass.left })}</p><button class="secondary" data-go="#/pass">${t('Get Test Pass')}</button>`}
+    </div>` : ''}
     <div class="card stack">
       <h3>${t('Language')}</h3>
       ${langSelect()}
@@ -889,7 +900,7 @@ screens.settings = async () => {
   wireCommon(root);
   wireLangSelect(root, () => { leave(); screens.settings(); });
   root.querySelectorAll('[data-theme-btn]').forEach((b) => b.onclick = async () => { await local.set('theme', b.dataset.themeBtn); screens.settings(); });
-  root.querySelector('#out')?.addEventListener('click', async () => { const uid = cloud.user()?.uid; await cloud.signOutUser(); await forgetSynced(uid); go('#/signin'); });
+  root.querySelector('#out')?.addEventListener('click', async () => { const uid = cloud.user()?.uid; await billing.forgetStoreUser(); await cloud.signOutUser(); await forgetSynced(uid); go('#/signin'); });
   root.querySelector('#delAccount')?.addEventListener('click', deleteAccountFlow);
   root.querySelector('#resend')?.addEventListener('click', async (e) => {
     e.currentTarget.disabled = true;
@@ -907,13 +918,10 @@ screens.settings = async () => {
 // --- Test Pass ------------------------------------------------------------------
 // Free to start, pay once to pass. The pass is drawn as a real pass: a gold
 // card with the Dial, the holder's name and their test day on the stub.
-// Who has the pass and how many free drives they used. (Preview: kept on the phone until billing is wired.)
-async function passState() {
-  return { used: (await local.get('freeUsed')) ?? 0, hasPass: !!(await local.get('hasPass')) };
-}
-function freeMeterHTML(used, hasPass) {
-  if (hasPass) return '';
-  const left = freeLeft(used, hasPass);
+// Free drives left, under Start a drive. Hidden once they have the pass, or
+// while payments aren't set up for this platform.
+function freeMeterHTML({ ready, hasPass, left }) {
+  if (!ready || hasPass) return '';
   const pips = Array.from({ length: PASS.freeDrives }, (_, i) => `<i class="${i < PASS.freeDrives - left ? 'used' : ''}"></i>`).join('');
   return `<p class="free-meter"><span class="pips" aria-hidden="true">${pips}</span><span>${left === 1 ? t('1 free drive left') : t('{n} free drives left', { n: left })}</span><a href="#/pass">${t('Test Pass')}</a></p>`;
 }
@@ -932,7 +940,7 @@ function passCard({ holder = '', testDate = null, active = false } = {}) {
       </div>
       <div class="pass-stub">
         <span>${t('Test day')}</span>
-        <b>${day ? `${esc(monthShort(day))} ${day.getDate()}` : t('Any day')}</b>
+        <b>${day ? esc(t('{month} {day}', { month: monthShort(day), day: day.getDate() })) : t('Any day')}</b>
         ${active ? `<em class="pass-stamp">${t('Active')}</em>` : ''}
       </div>
       <i class="pass-sheen" aria-hidden="true"></i>
@@ -943,36 +951,85 @@ const holderName = () => { const u = cloud.user(); return (u?.displayName || u?.
 
 screens.pass = async (state) => {
   if (state === 'done') return screens.passDone();
+  if (state === 'wait') return screens.passWait();
+  if (!billing.billingReady()) return go('#/');
+  const st = await billing.passState();
+  if (st.hasPass) return screens.passDone();
   const test = (await local.get('test')) || {};
-  const price = priceText(locale());
   const limit = state === 'limit';
-  const root = render(`
-    ${topBar('history', '')}
-    <div class="stack" style="gap:8px">
-      <p class="eyebrow">${limit ? t('Your {n} free drives are done.', { n: PASS.freeDrives }) : t('Dryv Test Pass')}</p>
-      <h1>${t('Pay once. Keep it until you pass.')}</h1>
-    </div>
-    ${passCard({ holder: holderName(), testDate: test.date })}
-    <ul class="pass-list">
-      <li>${I.check}<span>${t('Unlimited drives and mock tests')}</span></li>
-      <li>${I.check}<span>${t('The full G2 and G checklist, with every replay')}</span></li>
-      <li>${I.check}<span>${t("Didn't pass? It keeps going, free, until you do.")}</span></li>
-    </ul>
-    <div class="spacer"></div>
-    <div class="stack" style="gap:6px">
-      <div class="pass-price"><b>${esc(price)}</b><span>${t('one time · no subscription')}</span></div>
-      <p class="muted small center">${t('Less than one hour of driving lessons.')}</p>
-      <button class="primary full gold" id="buy">${t('Get Test Pass')} · ${esc(price)}</button>
-      <div class="row" style="justify-content:center;gap:18px">
-        <button class="ghost small" id="restore">${t('Restore purchase')}</button>
-        ${limit ? `<button class="ghost small" data-go="#/">${t('Not now')}</button>` : ''}
+  let price = priceText(locale());
+  const draw = (busy = false, err = '') => {
+    const root = render(`
+      ${topBar('history', '')}
+      <div class="stack" style="gap:8px">
+        <p class="eyebrow">${limit ? t('Your {n} free drives are done.', { n: PASS.freeDrives }) : t('Dryv Test Pass')}</p>
+        <h1>${t('Pay once. Keep it until you pass.')}</h1>
       </div>
-      <p class="muted small center legal-line">${t('Your past drives, the sample drive and the shoulder check stay free.')}</p>
+      ${passCard({ holder: holderName(), testDate: test.date })}
+      <ul class="pass-list">
+        <li>${I.check}<span>${t('Unlimited drives and mock tests')}</span></li>
+        <li>${I.check}<span>${t('The full G2 and G checklist, with every replay')}</span></li>
+        <li>${I.check}<span>${t("Didn't pass? It keeps going, free, until you do.")}</span></li>
+      </ul>
+      <div class="spacer"></div>
+      <div class="stack" style="gap:6px">
+        <div class="pass-price"><b>${esc(price)}</b><span>${t('one time · no subscription')}</span></div>
+        <p class="muted small center">${t('Plus tax. Less than one hour of driving lessons.')}</p>
+        ${err ? `<p class="error center" role="alert">${esc(err)}</p>` : ''}
+        <button class="primary full gold" id="buy" ${busy ? 'disabled' : ''}>${busy ? t('One moment…') : `${t('Get Test Pass')} · ${esc(price)}`}</button>
+        <div class="row" style="justify-content:center;gap:18px">
+          <button class="ghost small" id="restore" ${busy ? 'disabled' : ''}>${t('Restore purchase')}</button>
+          ${limit ? `<button class="ghost small" data-go="#/">${t('Not now')}</button>` : ''}
+        </div>
+        <p class="muted small center legal-line">${t('Your past drives, the sample drive and the shoulder check stay free.')}</p>
+        <p class="muted small center legal-line">${billing.isWeb() ? t('Card payment on a secure checkout page.') : t('Paid through your app store account.')} ${t('By buying, you agree to the {terms}.', { terms: `<a href="${legalHref('terms')}">${t('Terms of Use')}</a>` })}</p>
+      </div>
+    `, { dark: true });
+    wireCommon(root);
+    root.querySelector('#buy').onclick = async () => {
+      draw(true);
+      try {
+        const r = await billing.buyPass();
+        if (r === 'done') go('#/pass/done');
+        else if (r === 'cancelled') draw();
+      } catch (e) { reportError(e, 'pass'); draw(false, t("The payment didn't go through. You weren't charged. Try again in a moment.")); }
+    };
+    root.querySelector('#restore').onclick = async () => {
+      draw(true);
+      try { if (await billing.restorePass()) return go('#/pass/done'); draw(false, t('No purchase found for this account.')); }
+      catch (e) { reportError(e, 'pass'); draw(false, t("Couldn't reach the store. Check your connection and try again.")); }
+    };
+  };
+  draw();
+  // In the apps, show the store's own price (it may include the store's rounding).
+  if (!billing.isWeb()) {
+    const here = location.hash;
+    billing.storePackage().then((pkg) => {
+      if (pkg?.product?.priceString && location.hash === here) { price = pkg.product.priceString; draw(); }
+    }).catch(() => {});
+  }
+};
+
+// Back from the card checkout on dryv.ca: wait for the account to show the pass.
+screens.passWait = async () => {
+  const root = render(`
+    <div class="spacer"></div>
+    ${passCard({ holder: holderName(), testDate: ((await local.get('test')) || {}).date })}
+    <div class="stack center" style="gap:8px">
+      <h2 id="waitTitle">${t('Confirming your payment…')}</h2>
+      <p class="muted" id="waitText">${t('This usually takes a few seconds.')}</p>
     </div>
+    <div class="spacer"></div>
+    <button class="secondary full" data-go="#/" id="waitHome" hidden>${t('Back to Home')}</button>
   `, { dark: true });
   wireCommon(root);
-  root.querySelector('#buy').onclick = () => go('#/pass/done');
-  root.querySelector('#restore').onclick = () => toast(t('No purchase found for this account.'));
+  const here = location.hash;
+  const ok = await billing.waitForPass();
+  if (location.hash !== here) return;
+  if (ok) return go('#/pass/done');
+  root.querySelector('#waitTitle').textContent = t('Your payment is still on its way.');
+  root.querySelector('#waitText').textContent = t("It can take a few minutes. Your Test Pass turns on by itself, so you can carry on. If it doesn't within an hour, tap Help and contact in Settings.");
+  root.querySelector('#waitHome').hidden = false;
 };
 
 screens.passDone = async () => {
@@ -986,6 +1043,7 @@ screens.passDone = async () => {
     </div>
     <div class="spacer"></div>
     <button class="primary full gold" data-go="#/setup">${I.play} ${t('Start a drive')}</button>
+    <button class="ghost" data-go="#/">${t('Back to Home')}</button>
   `, { dark: true });
   wireCommon(root);
 };
@@ -1450,6 +1508,8 @@ async function boot() {
   // A screen that finished loading after the person moved on stops quietly: not an error.
   addEventListener('unhandledrejection', (e) => { if (e.reason === STALE) e.preventDefault(); });
   watchErrors((err, where) => { if (err !== STALE) reportError(err, where); });
+  // Back from the card checkout (RevenueCat sends people to /?paid=1&app_user_id=...).
+  if (new URLSearchParams(location.search).get('paid') === '1') history.replaceState(null, '', `${location.pathname}#/pass/wait`);
   await applyTheme();
   try { await setLang(pickLang(await local.get('lang'), navigator.languages || [navigator.language])); } catch (e) { console.error('Language failed to load', e); }
   const canvas = document.getElementById('leaves');

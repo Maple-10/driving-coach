@@ -35,7 +35,7 @@
   <div class="notice" id="lang-note" hidden><p></p></div>
 
   <h1>Privacy Policy</h1>
-  <p class="muted">Last updated: December 1, 2026</p>
+  <p class="muted">Last updated: December 3, 2026</p>
 
   <p>Dryv ("Dryv", "we", "us") is a driving-practice coach for the Ontario G2 and G road tests. This policy explains what information the Dryv app and website (dryv.ca) handle, where it is kept, and the choices you have. We follow Canada's <em>Personal Information Protection and Electronic Documents Act</em> (PIPEDA).</p>
 
@@ -72,6 +72,7 @@
       <tr><td><strong>Drive results.</strong> Date, time and length of each drive, whether it was a practice drive or mock test, your score, the result of each check (such as shoulder and mirror checks, signals, full stops, following distance, speed against the posted limit and braking), distance driven, and where each checked moment happened (rounded to about 10 metres).</td><td>To show your score, readiness, streaks, badges and trouble spots on any phone you sign in on.</td></tr>
       <tr><td><strong>Your answers about Dryv's calls.</strong> When you answer "Did Dryv get this right?" on a moment, that answer is saved with the drive's results. A moment you mark wrong is left out of your score.</td><td>So your score and readiness are right on every phone, and to measure and improve Dryv's accuracy (see section 5).</td></tr>
       <tr><td><strong>Error reports.</strong> If the app hits an error while you are signed in, it sends a short technical note: the error message (with email addresses removed), which part of the app it happened in, the app version, language, browser or phone type, and the time. No pictures, sound, location or drive details.</td><td>To find and fix problems quickly.</td></tr>
+      <tr><td><strong>Test Pass.</strong> How many free drives you have used, and whether you have the Test Pass, with the purchase record (product, price, currency, store, purchase date and store transaction ID). We never see or store your card or bank details.</td><td>To give you 3 free drives, unlock the Test Pass on every phone and on dryv.ca, and handle restores and refunds.</td></tr>
       <tr><td><strong>Drive measurements.</strong> Numbers recorded during the drive: GPS points along your route (latitude, longitude, accuracy, speed and direction, about once a second), your head-turn angle over time, how much the road picture moved, and stop-sign detection results. No images or sound.</td><td>So your drives can be re-checked if we improve the coach, and to improve how accurately Dryv detects turns, stops and shoulder checks (see section 5).</td></tr>
     </tbody>
   </table></div>
@@ -109,6 +110,8 @@
     <li><strong>Firebase Hosting</strong> serves the app and website. Like any web server, it receives your IP address and browser details when you visit.</li>
     <li><strong>Firebase Authentication</strong> handles sign-in. Google may store and process sign-in information in the United States and other countries.</li>
     <li><strong>Cloud Firestore</strong> stores your drive results and measurements, in Google's Toronto data centre region.</li>
+    <li><strong>RevenueCat</strong> keeps track of Test Pass purchases for us. It receives your account ID (a random code, not your name), your purchase record and, for card payments on dryv.ca, your email address. It is based in the United States.</li>
+    <li><strong>Apple and Google</strong> take Test Pass payments made in the iPhone and Android apps, under your App Store or Google Play account and their own privacy policies. <strong>Stripe</strong> takes card payments on dryv.ca and handles your card details under its own privacy policy; we never see them.</li>
     <li><strong>Google Fonts</strong> supplies the app's typeface, so your browser contacts Google's servers to download it.</li>
   </ul>
   <p>Google handles this information under its contracts with us and its own privacy terms. Information held outside Canada may be accessed by courts and authorities there under local law. We may also disclose information where the law requires it, or to protect someone's safety. If Dryv is ever sold or merged, your information would move with it under this policy, and we would tell you.</p>
@@ -118,6 +121,7 @@
   <ul>
     <li>Drive results and measurements: until you delete the drive or your account.</li>
     <li>Sign-in details: until you delete your account.</li>
+    <li>Purchase records: as long as the law requires us to keep sales records (in Canada, generally 6 years), even after you delete your account.</li>
     <li>Information on your phone: until you delete it, remove the app, or clear its data.</li>
   </ul>
   <p>When you delete something, it is removed from our database right away. Google's systems may take a limited time to remove it completely from their backups and logs. Improvements to Dryv's detection that were already made using measurements are not undone, but they don't contain your name, email or videos.</p>
