@@ -1,16 +1,16 @@
 // Offline support: the app and its models are kept on the phone after the
 // first visit, so it opens instantly and works with no signal.
 // Bump VERSION whenever app files change.
-const VERSION = 'v16';
+const VERSION = 'v17';
 const CORE = [
   './', './index.html', './styles.css', './main.js', './config.js', './manifest.webmanifest',
   './lib/analysis.js', './lib/coach.js', './lib/store.js', './lib/drives.js', './lib/cloud.js',
-  './lib/engine.js', './lib/recorder.js', './lib/motion.js', './lib/brand.js', './lib/leaves.js', './lib/practice.js', './lib/shouldertest.js', './lib/i18n.js',
+  './lib/engine.js', './lib/recorder.js', './lib/motion.js', './lib/brand.js', './lib/leaves.js', './lib/practice.js', './lib/pass.js', './lib/shouldertest.js', './lib/i18n.js',
   './lib/i18n/fr.js', './lib/i18n/pa.js', './lib/i18n/zh.js', './lib/i18n/ar.js', './lib/i18n/es.js',
   './lib/native.js', './lib/version.js', './lib/tester.js', './lib/errors.js', './lib/frames.js', './lib/capture/route.js',
   './lib/capture/events.js', './lib/capture/fuse.js', './lib/capture/glance.js', './lib/capture/gps.js', './lib/capture/headpose.js',
   './lib/capture/headway.js', './lib/capture/imu.js', './lib/capture/lanes.js', './lib/capture/signal.js', './vendor/firebase.mjs',
-  './practice.css', './icons/icon.svg', './icons/icon-192.png',
+  './practice.css', './pass.css', './icons/icon.svg', './icons/icon-192.png',
   './privacy.html', './terms.html', './safety.html', './support.html', './sample/drive.json', './legal.css', './legal.js',
 ];
 const HEAVY = [

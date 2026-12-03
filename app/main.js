@@ -6,7 +6,8 @@ import { buildReport, readiness, readinessLine, applyFeedback } from './lib/coac
 import { transition, setDirection, wireTilt, wirePresses, slab, haptic } from './lib/motion.js';
 import { brandHTML, brandHeroHTML, dialSVG } from './lib/brand.js';
 import { startLeaves } from './lib/leaves.js';
-import { t, setLang, pickLang, LANGS, lang } from './lib/i18n.js';
+import { t, setLang, pickLang, LANGS, lang, locale } from './lib/i18n.js';
+import { PASS, freeLeft, priceText } from './lib/pass.js';
 import { isNativeApp } from './lib/native.js';
 import { APP_VERSION } from './lib/version.js';
 import { createReporter, watchErrors } from './lib/errors.js';
@@ -267,6 +268,7 @@ screens.home = async () => {
   const r = readiness(done);
   const last = done[0];
   const test = (await local.get('test')) || {};
+  const { used: freeUsed, hasPass } = await passState();
   const root = render(`
     <div class="top">${brandHTML()}<button class="icon-btn right" data-go="#/settings" aria-label="${t('Settings')}">${I.gear}</button></div>
     <div class="stack" style="gap:4px">
@@ -302,6 +304,7 @@ screens.home = async () => {
       <button class="primary full" data-go="#/setup">${I.play} ${t('Start a drive')}</button>
       <button class="ghost" data-go="#/upload">${I.upload} ${t('Upload videos instead')}</button>
       ${done.length ? '' : `<a class="ghost center" href="#/sample">${t('See a sample drive')}</a>`}
+      ${freeMeterHTML(freeUsed, hasPass)}
       <p class="muted small center">${t('Mount your phone first. The coach stays quiet until you park.')}</p>
     </div>
   `);
@@ -899,6 +902,92 @@ screens.settings = async () => {
     cloud.refreshUser().then((ok) => { if (ok && location.hash === here) { quiet = here; screens.settings().finally(() => { quiet = null; }); } }).catch(() => {});
   }
   root.querySelector('#tester')?.addEventListener('change', async (e) => { await local.set('tester', e.target.checked); toast(e.target.checked ? t('Tester mode is on') : t('Tester mode is off')); });
+};
+
+// --- Test Pass ------------------------------------------------------------------
+// Free to start, pay once to pass. The pass is drawn as a real pass: a gold
+// card with the Dial, the holder's name and their test day on the stub.
+// Who has the pass and how many free drives they used. (Preview: kept on the phone until billing is wired.)
+async function passState() {
+  return { used: (await local.get('freeUsed')) ?? 0, hasPass: !!(await local.get('hasPass')) };
+}
+function freeMeterHTML(used, hasPass) {
+  if (hasPass) return '';
+  const left = freeLeft(used, hasPass);
+  const pips = Array.from({ length: PASS.freeDrives }, (_, i) => `<i class="${i < PASS.freeDrives - left ? 'used' : ''}"></i>`).join('');
+  return `<p class="free-meter"><span class="pips" aria-hidden="true">${pips}</span><span>${left === 1 ? t('1 free drive left') : t('{n} free drives left', { n: left })}</span><a href="#/pass">${t('Test Pass')}</a></p>`;
+}
+
+function passCard({ holder = '', testDate = null, active = false } = {}) {
+  const day = testDate ? new Date(`${testDate}T12:00:00`) : null;
+  return `
+    <div class="pass-card${active ? ' active' : ''}" data-tilt="9" data-tilt-device>
+      <div class="pass-main">
+        <div class="pass-top">${dialSVG({ size: 46, mode: 'major', label: '', pct: active ? 1 : 0.72 })}<span class="pass-kind">${t('Test Pass')}</span></div>
+        <div class="pass-title">G2 <span>+</span> G</div>
+        <div class="pass-fields">
+          <div><span>${t('Holder')}</span><b>${esc(holder || t('You'))}</b></div>
+          <div><span>${t('Valid')}</span><b>${t('Until you pass')}</b></div>
+        </div>
+      </div>
+      <div class="pass-stub">
+        <span>${t('Test day')}</span>
+        <b>${day ? `${esc(monthShort(day))} ${day.getDate()}` : t('Any day')}</b>
+        ${active ? `<em class="pass-stamp">${t('Active')}</em>` : ''}
+      </div>
+      <i class="pass-sheen" aria-hidden="true"></i>
+    </div>`;
+}
+
+const holderName = () => { const u = cloud.user(); return (u?.displayName || u?.email?.split('@')[0] || '').slice(0, 22); };
+
+screens.pass = async (state) => {
+  if (state === 'done') return screens.passDone();
+  const test = (await local.get('test')) || {};
+  const price = priceText(locale());
+  const limit = state === 'limit';
+  const root = render(`
+    ${topBar('history', '')}
+    <div class="stack" style="gap:8px">
+      <p class="eyebrow">${limit ? t('Your {n} free drives are done.', { n: PASS.freeDrives }) : t('Dryv Test Pass')}</p>
+      <h1>${t('Pay once. Keep it until you pass.')}</h1>
+    </div>
+    ${passCard({ holder: holderName(), testDate: test.date })}
+    <ul class="pass-list">
+      <li>${I.check}<span>${t('Unlimited drives and mock tests')}</span></li>
+      <li>${I.check}<span>${t('The full G2 and G checklist, with every replay')}</span></li>
+      <li>${I.check}<span>${t("Didn't pass? It keeps going, free, until you do.")}</span></li>
+    </ul>
+    <div class="spacer"></div>
+    <div class="stack" style="gap:6px">
+      <div class="pass-price"><b>${esc(price)}</b><span>${t('one time · no subscription')}</span></div>
+      <p class="muted small center">${t('Less than one hour of driving lessons.')}</p>
+      <button class="primary full gold" id="buy">${t('Get Test Pass')} · ${esc(price)}</button>
+      <div class="row" style="justify-content:center;gap:18px">
+        <button class="ghost small" id="restore">${t('Restore purchase')}</button>
+        ${limit ? `<button class="ghost small" data-go="#/">${t('Not now')}</button>` : ''}
+      </div>
+      <p class="muted small center legal-line">${t('Your past drives, the sample drive and the shoulder check stay free.')}</p>
+    </div>
+  `, { dark: true });
+  wireCommon(root);
+  root.querySelector('#buy').onclick = () => go('#/pass/done');
+  root.querySelector('#restore').onclick = () => toast(t('No purchase found for this account.'));
+};
+
+screens.passDone = async () => {
+  const test = (await local.get('test')) || {};
+  const root = render(`
+    <div class="spacer"></div>
+    ${passCard({ holder: holderName(), testDate: test.date, active: true })}
+    <div class="stack center" style="gap:8px">
+      <h1>${t("You're set until test day.")}</h1>
+      <p class="muted">${t('Drive as much as you like. Your readiness dial turns gold when you are ready.')}</p>
+    </div>
+    <div class="spacer"></div>
+    <button class="primary full gold" data-go="#/setup">${I.play} ${t('Start a drive')}</button>
+  `, { dark: true });
+  wireCommon(root);
 };
 
 // Deletes the account and everything synced to it. Firebase needs a recent
