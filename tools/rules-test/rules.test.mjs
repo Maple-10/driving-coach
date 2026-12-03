@@ -2,7 +2,7 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, setDoc, getDoc, deleteDoc, collection } from 'firebase/firestore';
+import { doc, setDoc, getDoc, deleteDoc, collection, increment } from 'firebase/firestore';
 import { summaryOf, partsOf } from '../../app/lib/cloud.js';
 import { summarise, applyFeedback } from '../../app/lib/coach.js';
 
@@ -72,4 +72,26 @@ test("the app's real sync data passes: a drive with answers, and its measurement
   const parts = partsOf(d);
   assert.equal(parts.length, 5);
   for (const [n, p] of parts.entries()) await assertSucceeds(setDoc(doc(db, `users/alice/drives/real1/parts/${n}`), { ...p, version: 1 }));
+});
+
+test('free drives counter: only goes up by one, only your own', async () => {
+  const db = env.authenticatedContext('carol').firestore();
+  await assertFails(setDoc(doc(db, 'users/carol'), { drivesUsed: 0 }));
+  await assertSucceeds(setDoc(doc(db, 'users/carol'), { drivesUsed: increment(1) }, { merge: true }));
+  await assertSucceeds(setDoc(doc(db, 'users/carol'), { drivesUsed: increment(1) }, { merge: true }));
+  assert.equal((await getDoc(doc(db, 'users/carol'))).data().drivesUsed, 2);
+  await assertFails(setDoc(doc(db, 'users/carol'), { drivesUsed: 1 }));
+  await assertFails(setDoc(doc(db, 'users/carol'), { drivesUsed: increment(-1) }, { merge: true }));
+  await assertFails(setDoc(doc(db, 'users/carol'), { drivesUsed: increment(5) }, { merge: true }));
+  await assertFails(setDoc(doc(db, 'users/carol'), { drivesUsed: increment(1), hasPass: true }, { merge: true }));
+  const bob = env.authenticatedContext('bob').firestore();
+  await assertFails(getDoc(doc(bob, 'users/carol')));
+  await assertFails(setDoc(doc(bob, 'users/carol'), { drivesUsed: increment(1) }, { merge: true }));
+});
+
+test('purchase records: the app can neither read nor write them', async () => {
+  const db = env.authenticatedContext('carol').firestore();
+  await assertFails(getDoc(doc(db, 'customers/carol')));
+  await assertFails(setDoc(doc(db, 'customers/carol'), { entitlements: { test_pass: {} } }));
+  await assertFails(setDoc(doc(db, 'revenuecat_events/e1'), { type: 'NON_RENEWING_PURCHASE' }));
 });
