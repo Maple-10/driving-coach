@@ -100,7 +100,7 @@ const prefersLessMotion = () => typeof matchMedia === 'function' && matchMedia('
 
 // Plays a list of [ms, degrees, easing] stops. Waits until the Dial is on screen
 // (screens are built off-page first), and stops if the Dial leaves the page.
-function play(svg, stops, { loop = false } = {}) {
+function play(svg, stops, { loop = false, then = null } = {}) {
   const total = stops[stops.length - 1][0];
   let t0 = null, seen = false;
   const frame = (now) => {
@@ -115,20 +115,44 @@ function play(svg, stops, { loop = false } = {}) {
     const x = Math.max(0, Math.min(1, (t - ta) / (tb - ta || 1)));
     setNeedle(svg, da + (db - da) * fn(x));
     if (loop || now - t0 < total) requestAnimationFrame(frame);
+    else then?.();
   };
   requestAnimationFrame(frame);
 }
 
-// Home: like a car's gauges waking up, the needle sweeps to the top, then
-// settles on the reader's readiness. It moves even at 0%, so it never looks frozen.
-// With Reduce Motion on, it makes the same trip once, slower, without the bounce.
+// After it settles, the home needle stays alive: it drifts gently around your
+// readiness (about 3 points either way), like a live gauge. Two slow waves that
+// never line up keep it from looking mechanical. At 0% it hovers just above the
+// bottom, at 100% just below the top, so it never runs off the scale.
+const DRIFT = 0.03;
+function drift(svg, pct) {
+  const p = Math.max(0, Math.min(1, Number(pct) || 0));
+  const centre = Math.max(DRIFT, Math.min(1 - DRIFT, p));
+  let t0 = null;
+  const frame = (now) => {
+    if (!svg.isConnected) return;
+    if (t0 == null) t0 = now;
+    const s = (now - t0) / 1000;
+    const k = Math.min(1, s / 1.5), fade = k * k * (3 - 2 * k); // ease the drift in over 1.5 s
+    const wave = 0.62 * Math.sin(s * 2 * Math.PI / 4.3) + 0.38 * Math.sin(s * 2 * Math.PI / 2.7 + 1.3);
+    setNeedle(svg, needleDeg(p + (centre - p) * fade + DRIFT * fade * wave));
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+// Home: like a car's gauges waking up, the needle sweeps to the top, settles on
+// the reader's readiness, then keeps drifting gently around it so it never looks frozen.
+// With Reduce Motion on, it makes the same trip once, slower, without the bounce,
+// and then rests still on the real value.
 export function wakeDial(svg, pct) {
   if (!svg) return;
   const end = needleDeg(pct), top = -64;
   setNeedle(svg, 72);
   play(svg, prefersLessMotion()
     ? [[0, 72], [900, top], [2100, end]]
-    : [[0, 72], [250, 72], [1050, top], [1250, top + 6], [1400, top + 2], [2500, Math.min(72, end + 5), easeOut], [2800, end]]);
+    : [[0, 72], [250, 72], [1050, top], [1250, top + 6], [1400, top + 2], [2500, Math.min(72, end + 5), easeOut], [2800, end]],
+  { then: prefersLessMotion() ? null : () => drift(svg, pct) });
 }
 
 // Welcome and sign-in: the big 3D Dial keeps sweeping, then rests a moment, on a loop.
