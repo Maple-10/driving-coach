@@ -49,10 +49,13 @@ jobs:
           test -s "$APK"
           ls -l "$APK"
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$BT/aapt2" dump badging "$APK" | head -1
-          "$BT/aapt2" dump badging "$APK" | grep -q "package: name='ca.dryv.app' versionCode='$DRYV_VERSION_CODE'" || { echo "::error::Wrong package name or build number"; exit 1; }
-          if "$BT/aapt2" dump badging "$APK" | grep -q "application-debuggable"; then echo "::error::Download build is debuggable"; exit 1; fi
-          "$BT/apksigner" verify --print-certs "$APK" | grep -E "Signer #1 certificate (DN|SHA-256)"
+          # (saved to a variable first: piping straight into grep -q trips the shell's pipefail)
+          BADGE=$("$BT/aapt2" dump badging "$APK")
+          echo "$BADGE" | sed -n 1p
+          echo "$BADGE" | grep -q "package: name='ca.dryv.app' versionCode='$DRYV_VERSION_CODE'" || { echo "::error::Wrong package name or build number"; exit 1; }
+          if echo "$BADGE" | grep -q "application-debuggable"; then echo "::error::Download build is debuggable"; exit 1; fi
+          CERTS=$("$BT/apksigner" verify --print-certs "$APK")
+          echo "$CERTS" | grep -E "Signer #1 certificate (DN|SHA-256)"
           "$BT/apksigner" verify "$APK"
           cp "$APK" "$RUNNER_TEMP/dryv.apk"
       - uses: actions/upload-artifact@v4
