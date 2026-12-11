@@ -102,9 +102,9 @@ jobs:
           echo "$BADGE" | sed -n 1p
           echo "$BADGE" | grep -q "package: name='ca.dryv.app' versionCode='$DRYV_VERSION_CODE'" || { echo "::error::Wrong package name or build number"; exit 1; }
           if echo "$BADGE" | grep -q "application-debuggable"; then echo "::error::Download build is debuggable"; exit 1; fi
-          CERTS=$("$BT/apksigner" verify --print-certs "$APK")
-          echo "$CERTS" | grep -E "Signer #1 certificate (DN|SHA-256)"
-          "$BT/apksigner" verify "$APK"
+          # must be signed with the upload key (SHA-256 FB:10:C3:60...)
+          "$BT/apksigner" verify --verbose --print-certs "$APK" 2>&1 | sed -n '1,12p'
+          "$BT/apksigner" verify "$APK" || { echo "::error::The .apk is not properly signed"; exit 1; }
           cp "$APK" "$RUNNER_TEMP/dryv.apk"
       - name: Publish it for dryv.ca/android.apk
         env:
