@@ -8,7 +8,8 @@ import { BADGES } from '../lib/practice.js';
 import { MISSED_KINDS } from '../lib/tester.js';
 
 const here = new URL('..', import.meta.url);
-const src = readFileSync(new URL('main.js', here), 'utf8');
+// The app's screens and the install page (get.html) share the language files.
+const src = ['main.js', 'get.js'].map((f) => readFileSync(new URL(f, here), 'utf8')).join('\n');
 
 // Literal strings passed to t('…') or t("…") in the screens.
 export function usedKeys() {
