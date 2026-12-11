@@ -8,6 +8,7 @@ import { brandHTML, brandHeroHTML, dialSVG, startSweeps, wakeDial, followDial } 
 import { startLeaves } from './lib/leaves.js';
 import { t, setLang, pickLang, LANGS, lang } from './lib/i18n.js';
 import { isNativeApp } from './lib/native.js';
+import { device, isInstalled, latestAndroid, installedBuild, APK_URL } from './lib/install.js';
 import { APP_VERSION } from './lib/version.js';
 import { createReporter, watchErrors } from './lib/errors.js';
 import { MISSED_KINDS, parseClock, driveExport } from './lib/tester.js';
@@ -31,6 +32,8 @@ const I = {
   flag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>',
   pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
   share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>',
+  x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5"/><rect x="4" y="17" width="16" height="3" rx="1.5"/></svg>',
   upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>',
 };
 
@@ -286,6 +289,7 @@ screens.home = async () => {
         <span class="hero-link">${t('See what counts')} ${I.chev}</span>
       </div>
     </a>
+    <div id="getApp" hidden></div>
     ${waiting ? `
       <a class="card link" data-tilt="5" href="#/analyse/${esc(waiting.id)}">
         <div class="grow"><h3>${esc(driveMeta(waiting))}</h3><p class="muted small">${t('Not checked yet. Tap to finish checking.')}</p></div>
@@ -312,7 +316,44 @@ screens.home = async () => {
   if (!redraw) wakeDial(root.querySelector('.dial-hero .dial'), (r.percent ?? 0) / 100);
   wireCommon(root);
   animateRings(root);
+  getAppCard(root.querySelector('#getApp'));
 };
+
+// One quiet card on home, only when it helps:
+// - in a phone's browser: put Dryv on your home screen (until closed)
+// - in the Android app: a newer version is ready (the app can't update itself from a store)
+let newerBuild; // checked once per app start
+async function getAppCard(box) {
+  if (!box) return;
+  let html = '';
+  if (isNativeApp()) {
+    if (newerBuild === undefined) {
+      const [mine, latest] = await Promise.all([installedBuild(), latestAndroid()]);
+      newerBuild = mine && latest && latest.code > mine.code ? latest : null;
+    }
+    if (newerBuild && (await local.get('updateClosed')) !== newerBuild.code) html = `
+      <a class="card link get-app" href="${APK_URL}">
+        <div class="grow"><h3>${t('A new version of Dryv is ready')}</h3><p class="muted small">${t('Tap to download it, then open the file and tap Update.')}</p></div>
+        <button class="icon-btn" data-close aria-label="${t('Close')}">${I.x}</button>
+      </a>`;
+  } else if (!isInstalled() && device() !== 'desktop' && !(await local.get('installHintClosed'))) {
+    html = `
+      <a class="card link get-app" href="${legalHref('get')}">
+        <span class="get-ico">${I.download}</span>
+        <div class="grow"><h3>${t('Put Dryv on your home screen')}</h3><p class="muted small">${t('It opens like an app and works with no signal.')}</p></div>
+        <button class="icon-btn" data-close aria-label="${t('Close')}">${I.x}</button>
+      </a>`;
+  }
+  if (!html || !box.isConnected) return;
+  box.innerHTML = html;
+  box.hidden = false;
+  box.querySelector('[data-close]').onclick = async (e) => {
+    e.preventDefault(); e.stopPropagation();
+    box.hidden = true;
+    if (isNativeApp()) await local.set('updateClosed', newerBuild?.code);
+    else await local.set('installHintClosed', Date.now());
+  };
+}
 
 screens.setup = async (mode = 'practice') => {
   const mock = mode === 'mock';
@@ -870,6 +911,12 @@ screens.settings = async () => {
       <h3>${t('Privacy')}</h3>
       <p class="muted small">${est ? t("Drive videos stay on this phone (using about {n} MB). Your scores, mistakes and the drive's measurements (speed, route, head angle, no pictures) are saved to your account so your progress follows you.", { n: Math.round((est.usage || 0) / 1e6) }) : t("Drive videos stay on this phone. Your scores, mistakes and the drive's measurements (speed, route, head angle, no pictures) are saved to your account so your progress follows you.")}</p>
     </div>
+    ${isNativeApp() ? '' : `
+    <div class="card stack">
+      <h3>${t('Get the app')}</h3>
+      <p class="muted small">${isInstalled() ? t('Dryv is on your home screen.') : t('Put Dryv on your home screen. It opens like an app and works with no signal.')}</p>
+      <a class="ghost" href="${legalHref('get')}">${t('How to install Dryv')}</a>
+    </div>`}
     <div class="card stack">
       <h3>${t('Legal')}</h3>
       <a class="ghost" href="${legalHref('privacy')}">${t('Privacy Policy')}</a>

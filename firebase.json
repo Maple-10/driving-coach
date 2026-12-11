@@ -12,7 +12,17 @@
       { "source": "/terms", "destination": "/terms.html" },
       { "source": "/safety", "destination": "/safety.html" },
       { "source": "/support", "destination": "/support.html" },
-      { "source": "/delete-account", "destination": "/delete-account.html" }
+      { "source": "/delete-account", "destination": "/delete-account.html" },
+      { "source": "/get", "destination": "/get.html" },
+      { "source": "/download", "destination": "/get.html" },
+      { "source": "/install", "destination": "/get.html" }
+    ],
+    "redirects": [
+      {
+        "source": "/android.apk",
+        "destination": "https://github.com/Maple-10/driving-coach/releases/latest/download/dryv.apk",
+        "type": 302
+      }
     ],
     "headers": [
       {
