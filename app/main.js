@@ -1416,7 +1416,12 @@ async function boot() {
   const canvas = document.getElementById('leaves');
   if (canvas) leaves = startLeaves(canvas);
   if (cloud.cloudEnabled) {
-    try { await cloud.initCloud(); } catch (e) { console.error('Cloud sign-in unavailable', e); }
+    // Never leave the app blank: if sign-in takes longer than 8 seconds (a bad
+    // connection, or Google's servers), show the app anyway. The screen
+    // redraws on its own once sign-in finishes.
+    const slow = new Promise((resolve) => setTimeout(() => resolve('slow'), 8000));
+    try { if (await Promise.race([cloud.initCloud(), slow]) === 'slow') console.warn('Sign-in is slow; showing the app anyway'); }
+    catch (e) { console.error('Cloud sign-in unavailable', e); }
     cloud.onUser(() => { syncPending(); route(); });
     syncPending();
   }

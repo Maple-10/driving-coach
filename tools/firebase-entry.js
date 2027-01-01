@@ -2,7 +2,7 @@
 // needs no build step and no outside script hosts.
 export { initializeApp } from 'firebase/app';
 export {
-  getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect,
+  getAuth, initializeAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect,
   getRedirectResult, signInWithEmailAndPassword, createUserWithEmailAndPassword,
   sendPasswordResetEmail, sendEmailVerification, reload, signOut, deleteUser, indexedDBLocalPersistence, browserLocalPersistence, setPersistence,
 } from 'firebase/auth';

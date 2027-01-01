@@ -4,6 +4,7 @@
 // the phone. If app/config.js has no settings, the app runs on this phone only.
 
 import { firebaseConfig } from '../config.js';
+import { isNativeApp } from './native.js';
 
 let fb = null, app, auth, firestore;
 let currentUser = null;
@@ -15,10 +16,20 @@ export async function initCloud() {
   if (!cloudEnabled) return null;
   fb = await import('../vendor/firebase.mjs');
   app = fb.initializeApp(firebaseConfig);
-  auth = fb.getAuth(app);
-  try { await fb.setPersistence(auth, fb.indexedDBLocalPersistence); } catch { await fb.setPersistence(auth, fb.browserLocalPersistence); }
+  if (isNativeApp()) {
+    // Inside the iPhone and Android app, getAuth() waits forever for a hidden
+    // Google sign-in frame that the app's web view never loads, so the app
+    // stays blank. Set up sign-in without that frame: email sign-in works, and
+    // Google sign-in is hidden in the app anyway.
+    auth = fb.initializeAuth(app, { persistence: [fb.indexedDBLocalPersistence, fb.browserLocalPersistence] });
+  } else {
+    auth = fb.getAuth(app);
+    try { await fb.setPersistence(auth, fb.indexedDBLocalPersistence); } catch { await fb.setPersistence(auth, fb.browserLocalPersistence); }
+  }
   firestore = fb.getFirestore(app);
-  try { await fb.getRedirectResult(auth); } catch { /* shown on the sign-in screen instead */ }
+  if (!isNativeApp()) {
+    try { await fb.getRedirectResult(auth); } catch { /* shown on the sign-in screen instead */ }
+  }
   await new Promise((resolve) => {
     fb.onAuthStateChanged(auth, (u) => {
       currentUser = u;
