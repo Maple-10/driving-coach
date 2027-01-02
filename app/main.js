@@ -3,13 +3,14 @@ import { local, newId, askPersistentStorage } from './lib/store.js';
 import * as cloud from './lib/cloud.js';
 import { saveDrive, listDrives, getDrive, deleteDrive, syncPending, forgetSynced } from './lib/drives.js';
 import { buildReport, readiness, readinessLine, applyFeedback } from './lib/coach.js';
-import { transition, setDirection, wireTilt, wirePresses, slab, haptic } from './lib/motion.js';
+import { transition, dropPending, setDirection, wireTilt, wirePresses, slab, haptic } from './lib/motion.js';
 import { brandHTML, brandHeroHTML, dialSVG, startSweeps, wakeDial, followDial } from './lib/brand.js';
 import { startLeaves } from './lib/leaves.js';
 import { createLiveBg } from './lib/livebg.js';
 import { CITIES, startCity, runCityBar } from './lib/citybar.js';
 import { t, setLang, pickLang, LANGS, lang, locale } from './lib/i18n.js';
-import { isNativeApp } from './lib/native.js';
+import { isNativeApp, dualCamera, nativeInfo, keepScreenOn } from './lib/native.js';
+import { keepDrive, rescueDrive } from './lib/drivesave.js';
 import { device, isInstalled, latestAndroid, installedBuild, APK_URL } from './lib/install.js';
 import { APP_VERSION } from './lib/version.js';
 import { createReporter, watchErrors } from './lib/errors.js';
@@ -96,6 +97,9 @@ const go = (hash) => { location.hash = hash; };
 // person has already moved on must not cover the newer screen (render() stops it).
 let routeHash = null;
 const STALE = Symbol('stale screen');
+// Counts screen changes: a screen that waits for data first checks nobody moved on meanwhile.
+let visit = 0;
+const stillHere = (mine) => { if (mine !== visit) throw STALE; };
 // Set while a screen is redrawn in place with fresher data: no slide, keep the scroll.
 let quiet = null; // the hash of the screen being redrawn quietly
 // True once the person has moved between screens in this visit, so "Back" can use
@@ -118,7 +122,7 @@ function render(html, { dark = false, live = false } = {}) {
     liveBg?.[live ? 'show' : 'hide']();
     if (!calm) window.scrollTo(0, 0);
   };
-  if (calm) { const y = scrollY; swap(); scrollTo(0, y); }
+  if (calm) { const y = scrollY; dropPending(); swap(); scrollTo(0, y); }
   else if (!$app.firstChild || !transition(swap)) { next.classList.add('enter'); swap(); }
   onLeave(wireTilt(next));
   return next;
@@ -313,6 +317,7 @@ function ringSvg(pct) {
 const animateRings = (root) => requestAnimationFrame(() => requestAnimationFrame(() => root.querySelectorAll('.ring .fill').forEach((c) => { c.style.strokeDashoffset = c.dataset.off; })));
 
 screens.home = async () => {
+  const mine = visit;
   const drives = await listDrives();
   const done = drives.filter((d) => d.status === 'done');
   const waiting = drives.find((d) => d.status === 'analysing' && !d.remoteOnly);
@@ -320,6 +325,7 @@ screens.home = async () => {
   const last = done[0];
   const test = (await local.get('test')) || {};
   const redraw = quiet === location.hash; // a quiet refresh while the person is looking: don't replay the sweep
+  stillHere(mine);
   const root = render(`
     <div class="top">${brandHTML()}<button class="icon-btn right" data-go="#/settings" aria-label="${t('Settings')}">${I.gear}</button></div>
     <div class="stack" style="gap:4px">
@@ -405,6 +411,7 @@ async function getAppCard(box) {
 screens.setup = async (mode = 'practice') => {
   const mock = mode === 'mock';
   const { openCameras, closeCameras } = await import('./lib/recorder.js');
+  const { askMotionPermission } = await import('./lib/capture/imu.js');
   const root = render(`
     ${topBar('#/', t('Before you drive'))}
     <div class="seg" role="group" aria-label="${t('Kind of drive')}">
@@ -422,6 +429,8 @@ screens.setup = async (mode = 'practice') => {
       <div class="status-line no" id="c-driver">${I.dash}<span>${t('Opening the driver camera…')}</span></div>
       <div class="status-line no" id="c-gps">${I.dash}<span>${t('Finding GPS…')}</span></div>
     </div>
+    <p class="note" id="turn" hidden>${t('Turn the phone sideways so the cameras see more of the road.')}</p>
+    <p class="note" id="space" hidden>${t('Your phone is low on space. Free up about 2 GB before a long drive.')}</p>
     <p class="note" id="oneCam" hidden>${t('Your phone can only use one camera at a time here, so this drive will check stop signs but not shoulder checks. For shoulder checks too, record with a dual-camera app and use {link}.', { link: `<a href="#/upload">${t('Upload videos')}</a>` })}</p>
     <p class="error" id="err" hidden></p>
     <div class="spacer"></div>
@@ -435,22 +444,41 @@ screens.setup = async (mode = 'practice') => {
   onLeave(() => { alive = false; if (!window.__handoffCams) closeCameras(cams); if (gpsWatch != null) navigator.geolocation.clearWatch(gpsWatch); clearInterval(faceTimer); });
 
   if (navigator.geolocation) {
-    gpsWatch = navigator.geolocation.watchPosition(() => set('#c-gps', true, t('GPS is on')), () => set('#c-gps', false, t('GPS is off. Stops will be judged from video only.')), { enableHighAccuracy: true });
+    gpsWatch = navigator.geolocation.watchPosition((p) => (p.coords.accuracy <= 50 ? set('#c-gps', true, t('GPS is on')) : set('#c-gps', false, t('GPS is weak here. It usually gets better outside.'))), () => set('#c-gps', false, t('GPS is off. Stops will be judged from video only.')), { enableHighAccuracy: true });
   } else set('#c-gps', false, t('No GPS on this device'));
 
+  root.querySelector('#start').onclick = async () => {
+    // iPhones only share motion data after a tap, and the microphone (for the
+    // turn-signal tick) is asked for now, while parked, not mid-drive
+    await askMotionPermission();
+    if (!cams?.native) try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((tr) => tr.stop()); } catch { /* fine: signals just won't be checked */ }
+    window.__handoffCams = cams; go(`#/recording/${mock ? 'mock' : 'practice'}`);
+  };
   try {
     cams = await openCameras();
     if (!alive) return closeCameras(cams);
-    root.querySelector('#road').srcObject = cams.road;
+    // the phone app's pictures arrive on canvases, the browser's as live video
+    const show = (id, src) => {
+      const v = root.querySelector(id);
+      if (!cams.native) { v.srcObject = src; return { el: v, ready: () => v.readyState >= 2 }; }
+      src.canvas.id = v.id; v.replaceWith(src.canvas);
+      return { el: src.canvas, ready: () => src.frames > 0 };
+    };
+    show('#road', cams.road);
+    if (cams.native) {
+      const portrait = matchMedia('(orientation: portrait)');
+      const hint = () => { root.querySelector('#turn').hidden = !portrait.matches; };
+      portrait.addEventListener('change', hint); onLeave(() => portrait.removeEventListener('change', hint)); hint();
+      nativeInfo().then((i) => { if (i?.freeMB < 2000) root.querySelector('#space').hidden = false; });
+    }
     set('#c-road', true, t('Road camera is on'));
     if (cams.driver) {
-      const v = root.querySelector('#driver');
-      v.srcObject = cams.driver;
+      const v = show('#driver', cams.driver);
       set('#c-driver', false, t('Looking for your face…'));
       const { faceVisible } = await import('./lib/engine.js');
       const look = async () => {
-        if (!alive || v.readyState < 2) return;
-        try { set('#c-driver', ...(await faceVisible(v) ? [true, t('Driver camera can see you')] : [false, t("Driver camera can't see your face yet. Adjust the phone.")])); } catch { set('#c-driver', true, t('Driver camera is on')); }
+        if (!alive || !v.ready()) return;
+        try { set('#c-driver', ...(await faceVisible(v.el) ? [true, t('Driver camera can see you')] : [false, t("Driver camera can't see your face yet. Adjust the phone.")])); } catch { set('#c-driver', true, t('Driver camera is on')); }
       };
       faceTimer = setInterval(look, 1500); look();
     } else {
@@ -465,22 +493,17 @@ screens.setup = async (mode = 'practice') => {
     err.textContent = e.name === 'NotAllowedError' ? t('Camera access was blocked. Allow the camera for this site in your browser settings, then try again.') : (e.message || t('Could not open the camera.'));
     set('#c-road', false, t('Road camera is off'));
   }
-  const { askMotionPermission } = await import('./lib/capture/imu.js');
-  root.querySelector('#start').onclick = async () => {
-    // iPhones only share motion data after a tap, and the microphone (for the
-    // turn-signal tick) is asked for now, while parked, not mid-drive
-    await askMotionPermission();
-    if (!cams?.native) try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((tr) => tr.stop()); } catch { /* fine: signals just won't be checked */ }
-    window.__handoffCams = cams; go(`#/recording/${mock ? 'mock' : 'practice'}`);
-  };
 };
 
 screens.recording = async (mode = 'practice') => {
   const mock = mode === 'mock';
-  const cams = window.__handoffCams; window.__handoffCams = null;
+  let cams = window.__handoffCams; window.__handoffCams = null;
+  // The screen was reloaded while the phone kept recording: pick the drive up again.
+  const back = cams ? null : (await rescueDrive(saveDrive))?.resume;
+  if (back) cams = { native: true, driver: back.info.driver, close: () => dualCamera().close().catch(() => {}) };
   if (!cams) return go(`#/setup/${mock ? 'mock' : 'practice'}`);
   const { DriveRecorder } = await import('./lib/recorder.js');
-  const id = newId();
+  const id = back?.active.id || newId();
   const recorder = new DriveRecorder(id, cams);
   const root = render(`
     <div class="rec" style="margin-top:12px">${mock ? t('Mock G2 test') : t('Recording')}</div>
@@ -495,7 +518,10 @@ screens.recording = async (mode = 'practice') => {
     <p class="muted" style="font-size:18px">${t('Eyes on the road. Nothing will pop up while you drive. Your feedback will be ready when you park.')}</p>
     <button class="primary full hold" id="end"><span class="fillbar"></span><span>${mock ? t('Hold to end the test') : t('Hold to end drive')}</span></button>
   `, { dark: true });
-  await recorder.start();
+  try {
+    if (back) await recorder.resume(back.active, back.info.elapsed);
+    else await recorder.start({ id, mode: mock ? 'mock' : 'practice', owner: cloud.user()?.uid || null });
+  } catch (e) { cams.close?.(); throw e; } // still parked: the screen says what went wrong
   const timer = root.querySelector('#timer'), gpsEl = root.querySelector('#gps');
   const tick = setInterval(() => {
     timer.textContent = fmtClock(recorder.elapsed());
@@ -508,12 +534,16 @@ screens.recording = async (mode = 'practice') => {
     if (stopped) return; stopped = true;
     clearInterval(tick);
     root.querySelector('#end span:last-child').textContent = t('Saving…');
-    const { videos, gps, imu, signal, durationSec, offset } = await recorder.stop();
-    const drive = { id, createdAt: Date.now() - durationSec * 1000, durationSec, source: videos.native ? 'app' : 'recorded', mode: mock ? 'mock' : 'practice', status: 'analysing', gps, imu, signal, offset, hasDriverVideo: !!videos.driver };
-    await local.putVideos(id, videos);
-    await saveDrive(drive);
-    await local.clearChunks(id);
-    go(`#/analyse/${id}`);
+    try {
+      go(`#/analyse/${await keepDrive(recorder.active, await recorder.stop(), saveDrive)}`);
+    } catch (e) {
+      console.error(e); reportError(e, 'saving');
+      // whatever did reach the phone's storage can usually still be used
+      const saved = await rescueDrive(saveDrive);
+      if (saved?.id) return go(`#/analyse/${saved.id}`);
+      toast(t('The drive could not be saved: {msg}', { msg: e.message }));
+      go('#/');
+    }
   };
   onLeave(() => { if (!stopped) finish(); });
   // Press and hold for one second, so a bump can't end the drive.
@@ -575,12 +605,17 @@ screens.analyse = async (id) => {
   let wake = null;
   try { wake = await navigator.wakeLock?.request('screen'); } catch { /* fine */ }
   let alive = true;
-  onLeave(() => { alive = false; wake?.release?.().catch(() => {}); });
+  await keepScreenOn(true);
+  onLeave(() => { alive = false; wake?.release?.().catch(() => {}); keepScreenOn(false); });
   try {
     const videos = await local.getVideos(id);
     if (!videos?.road) throw new Error(t('The video for this drive is missing from this phone.'));
     const { watchDrive } = await import('./lib/engine.js');
+    // A long check is saved every minute, so it carries on where it stopped.
+    const partKey = `partial:${id}`;
+    const part = (await local.get(partKey)) || {};
     const samples = await watchDrive({
+      from: part.road ? part : null, onPartial: (p) => local.set(partKey, Object.assign(part, p)),
       roadBlob: videos.road, driverBlob: videos.driver || null, offset: drive.offset || 0,
       onProgress: (f, done, total) => {
         if (!alive) return;
@@ -592,7 +627,9 @@ screens.analyse = async (id) => {
     drive.durationSec = drive.durationSec || samples.durationSec;
     // uploaded drives: listen for the turn signal in the videos' own sound
     // and drives from the phone app, which records the sound in its own file
-    if (!drive.signal && (drive.source === 'upload' || videos.native)) {
+    // (once only: if listening ever makes the phone run out of memory, the next try skips it)
+    if (!drive.signal && !part.listened && (drive.source === 'upload' || videos.native)) {
+      await local.set(partKey, { ...part, listened: true });
       const { signalFromVideoFile } = await import('./lib/capture/signal.js');
       const file = videos.native ? videos.audio : videos.driver || videos.road;
       try { drive.signal = file && await signalFromVideoFile(typeof file === 'string' ? await (await fetch(file)).blob() : file); } catch { drive.signal = null; }
@@ -609,6 +646,7 @@ screens.analyse = async (id) => {
     if (drive.verdicts) drive.report = applyFeedback(drive.report, drive.verdicts);
     drive.status = 'done';
     await saveDrive(drive);
+    await local.set(partKey, null);
     if (alive) go(`#/drive/${id}`);
   } catch (e) {
     console.error(e);
@@ -622,6 +660,7 @@ screens.analyse = async (id) => {
 screens.sample = async () => screens.drive('sample', await loadSampleDrive());
 
 screens.drive = async (id, sample = null) => {
+  const mine = visit;
   const drive = sample || await getDrive(id);
   if (!drive) return go('#/');
   if (drive.status !== 'done') return go(`#/analyse/${id}`);
@@ -636,6 +675,7 @@ screens.drive = async (id, sample = null) => {
   const fresh = sample ? [] : newBadgesFor(drive, all);
   const fixedNow = drive.remoteOnly || sample ? [] : spotsFixedBy(drive, all);
   const tester = !drive.remoteOnly && !sample && !!(await local.get('tester'));
+  stillHere(mine);
   const root = render(`
     ${topBar(consent ? '#/' : '#/welcome', '')}
     <p class="eyebrow" style="margin-top:-8px">${sample ? `${t('Sample drive')} · ` : ''}${mock ? `${t('Mock G2 test')} · ` : ''}${esc(driveMeta(drive))}</p>
@@ -704,6 +744,7 @@ screens.drive = async (id, sample = null) => {
 };
 
 screens.replay = async (id, which) => {
+  const mine = visit;
   const drive = await local.getDrive(id);
   const videos = drive && await local.getVideos(id);
   if (!drive || !videos?.road) { toast(t("The video for this drive isn't on this phone.")); return go(`#/drive/${id}`); }
@@ -732,6 +773,7 @@ screens.replay = async (id, which) => {
   const isCheck = ev.kind ? ev.kind === 'turn' || ev.kind === 'lane' : ev.skill !== 'stop';
   const n = rep.fixes.length;
   const title = fixIndex != null ? t('Fix {i} of {n} · at {time}', { i: fixIndex + 1, n, time: fmtClock(ev.t) }) : t('At {time}', { time: fmtClock(ev.t) });
+  stillHere(mine);
   const root = render(`
     ${topBar(`#/drive/${id}`, esc(title))}
     <div class="replay-videos">
@@ -764,7 +806,8 @@ screens.replay = async (id, which) => {
   `);
   wireCommon(root);
   wireAsk(root, drive, ev.id);
-  const { openVideo, seek } = await import('./lib/engine.js');
+  const { openVideo } = await import('./lib/engine.js');
+  const { seekSure } = await import('./lib/frames.js');
   const rv = root.querySelector('#rv'), dv = root.querySelector('#dv');
   await openVideo(rv, videos.road);
   if (dv) await openVideo(dv, videos.driver);
@@ -791,14 +834,14 @@ screens.replay = async (id, which) => {
   const stop = () => { playing = false; rv.pause(); dv?.pause(); cancelAnimationFrame(raf); playBtn.innerHTML = I.play; playBtn.setAttribute('aria-label', t('Play')); };
   const play = async () => {
     if (rv.currentTime >= to - 0.05 || rv.currentTime < from) {
-      await Promise.all([seek(rv, from), dv ? seek(dv, Math.max(0, from - offset)) : null]);
+      await Promise.all([seekSure(rv, from), dv ? seekSure(dv, Math.max(0, from - offset)) : null]);
     }
     playing = true; playBtn.innerHTML = I.pause; playBtn.setAttribute('aria-label', t('Pause'));
     await Promise.all([rv.play(), dv?.play()]).catch(() => {});
     raf = requestAnimationFrame(update);
   };
   playBtn.onclick = () => (playing ? stop() : play());
-  await Promise.all([seek(rv, from), dv ? seek(dv, Math.max(0, from - offset)) : null]);
+  await Promise.all([seekSure(rv, from), dv ? seekSure(dv, Math.max(0, from - offset)) : null]);
   update();
   onLeave(() => { stop(); URL.revokeObjectURL(rv.src); if (dv) URL.revokeObjectURL(dv.src); });
   play();
@@ -847,7 +890,9 @@ function wireTester(root, drive) {
   root.querySelector('#dl')?.addEventListener('click', async () => {
     const full = (await local.getDrive(drive.id)) || drive;
     const name = `dryv-drive-${new Date(full.createdAt).toISOString().slice(0, 16).replace(/[T:]/g, '-')}.json`;
-    const file = new File([JSON.stringify(driveExport(full, { version: APP_VERSION }))], name, { type: 'application/json' });
+    const text = JSON.stringify(driveExport(full, { version: APP_VERSION }));
+    if (isNativeApp()) try { await dualCamera().shareText({ name, text }); return; } catch { /* not on this phone: share from the web view */ }
+    const file = new File([text], name, { type: 'application/json' });
     try {
       if (navigator.canShare?.({ files: [file] })) return await navigator.share({ files: [file] });
     } catch (e) { if (e?.name === 'AbortError') return; }
@@ -1441,6 +1486,7 @@ screens.try = async () => {
 // --- router ---------------------------------------------------------------------
 async function route() {
   routeHash = location.hash;
+  visit++;
   leave();
   const parts = (location.hash.replace(/^#\/?/, '') || '').split('/');
   const name = parts[0] || 'home';
@@ -1471,7 +1517,8 @@ async function boot() {
     const slow = new Promise((resolve) => setTimeout(() => resolve('slow'), 8000));
     try { if (await Promise.race([cloud.initCloud(), slow]) === 'slow') console.warn('Sign-in is slow; showing the app anyway'); }
     catch (e) { console.error('Cloud sign-in unavailable', e); }
-    cloud.onUser(() => { syncPending(); route(); });
+    // never redraw over a drive being recorded: leaving that screen ends the drive
+    cloud.onUser(() => { syncPending(); if (!location.hash.startsWith('#/recording')) route(); });
     syncPending();
   }
   addEventListener('hashchange', () => { movedInApp = true; route(); });
@@ -1484,6 +1531,12 @@ async function boot() {
     try { await route(); } finally { quiet = null; }
   });
   wirePresses();
+  // A drive that never got finished (the app was closed, the battery died).
+  const saved = await rescueDrive(saveDrive);
+  if (saved?.resume) history.replaceState(null, '', `#/recording/${saved.resume.active.mode}`);
+  else if (saved?.id) toast(t('Your last drive was saved.'));
+  // test builds: tester mode is on unless it was switched off
+  if (isNativeApp() && (await local.get('tester')) === undefined && (await nativeInfo())?.testFlight) await local.set('tester', true);
   route();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
 }

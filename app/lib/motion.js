@@ -8,12 +8,23 @@ export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)'
 let direction = 'forward';
 export const setDirection = (d) => { direction = d; };
 
-// Swap screens inside a View Transition where the browser supports it.
+// The newest screen change always wins: a slower, older one must not draw over it.
+let latest = 0;
+export const dropPending = () => { latest++; };
+
+// Swap screens inside a View Transition where the browser supports it. If the
+// browser hasn't got round to the swap after 0.7 s, swap without the animation,
+// so a screen can never get stuck.
 export function transition(swap) {
+  const id = ++latest;
   if (!document.startViewTransition || reducedMotion() || document.visibilityState !== 'visible') { swap(); return false; }
   document.documentElement.dataset.nav = direction;
-  const vt = document.startViewTransition(swap);
-  vt.finished.finally(() => { delete document.documentElement.dataset.nav; });
+  let ran = false;
+  const once = () => { if (ran) return; ran = true; if (id === latest) swap(); };
+  const vt = document.startViewTransition(once);
+  setTimeout(once, 700);
+  vt.ready?.catch(() => {}); // skipped by a newer change: fine
+  vt.finished.catch(() => {}).finally(() => { delete document.documentElement.dataset.nav; });
   direction = 'forward';
   return true;
 }

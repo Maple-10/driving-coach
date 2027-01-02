@@ -24,9 +24,16 @@ public class DualCameraPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "stopRecording", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "close", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "deleteFiles", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "info", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "recover", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "keepAwake", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "startLocation", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stopLocation", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "shareText", returnType: CAPPluginReturnPromise),
     ]
 
     private var recorder: DualRecorder?
+    private var location: DriveLocation?
 
     @objc func open(_ call: CAPPluginCall) {
         DualRecorder.askAccess { video, audio in
@@ -58,7 +65,13 @@ public class DualCameraPlugin: CAPPlugin, CAPBridgedPlugin {
         do {
             let dir = try DualRecorder.driveFolder()
             DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = true }
-            rec.startRecording(into: dir) { call.resolve() }
+            rec.startRecording(into: dir) { ok in
+                if ok { call.resolve(["folder": dir.lastPathComponent]) }
+                else {
+                    DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = false }
+                    call.reject("The camera gave no picture, so nothing was recorded. Close Dryv, open it again and retry.", "no-picture")
+                }
+            }
         } catch {
             call.reject("Could not make a place to save the drive: \(error.localizedDescription)", "storage")
         }
@@ -66,13 +79,72 @@ public class DualCameraPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func stopRecording(_ call: CAPPluginCall) {
         guard let rec = recorder else { return call.reject("Not recording", "not-recording") }
-        rec.stopRecording { files in
+        rec.stopRecording { parts, report in
             DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = false }
-            guard let road = files["road"] else { return call.reject("The road video could not be saved", "no-video") }
-            var out: [String: Any] = ["road": road, "driverOffsetSec": 0]
-            if let d = files["driver"] { out["driver"] = d }
-            if let a = files["audio"] { out["audio"] = a }
+            guard !parts.isEmpty else { return call.reject("The road video could not be saved", "no-video") }
+            call.resolve(["parts": parts, "capture": report])
+        }
+    }
+
+    // What the web app needs to know after it (re)starts.
+    @objc func info(_ call: CAPPluginCall) {
+        var out: [String: Any] = [
+            "root": (try? DualRecorder.rootFolder().path) ?? "",
+            "freeMB": Int(min(DriveWriter.freeBytes(), 1 << 50) / 1_000_000),
+            "testFlight": Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt",
+            "recording": false,
+        ]
+        guard let rec = recorder else { return call.resolve(out) }
+        rec.status { folder, elapsed, driver in
+            if let f = folder { out["recording"] = true; out["folder"] = f; out["elapsed"] = elapsed; out["driver"] = driver }
             call.resolve(out)
+        }
+    }
+
+    // A drive the app never got to finish: whatever reached the phone's storage.
+    @objc func recover(_ call: CAPPluginCall) {
+        let name = call.getString("folder") ?? ""
+        guard UUID(uuidString: name) != nil, let root = try? DualRecorder.rootFolder() else { return call.resolve(["parts": []]) }
+        DispatchQueue.global(qos: .userInitiated).async {
+            call.resolve(["parts": DriveWriter.readParts(root.appendingPathComponent(name, isDirectory: true))])
+        }
+    }
+
+    // Keeps the screen on while a drive is being checked.
+    @objc func keepAwake(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false
+        DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = on; call.resolve() }
+    }
+
+    @objc func startLocation(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.location?.stop()
+            let l = DriveLocation()
+            l.onFix = { [weak self] fix in self?.notifyListeners("location", data: fix) }
+            self.location = l
+            l.start()
+            call.resolve()
+        }
+    }
+
+    @objc func stopLocation(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { self.location?.stop(); self.location = nil; call.resolve() }
+    }
+
+    // The iPhone's share sheet with one small text file (a drive's numbers).
+    @objc func shareText(_ call: CAPPluginCall) {
+        let name = (call.getString("name") ?? "dryv.json").replacingOccurrences(of: "/", with: "-")
+        guard let text = call.getString("text") else { return call.reject("Nothing to share") }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        do { try text.write(to: url, atomically: true, encoding: .utf8) } catch { return call.reject(error.localizedDescription) }
+        DispatchQueue.main.async {
+            guard let vc = self.bridge?.viewController else { return call.reject("No screen") }
+            let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+            // saving to Photos needs its own permission and makes no sense for numbers
+            sheet.excludedActivityTypes = [.saveToCameraRoll, .assignToContact]
+            sheet.popoverPresentationController?.sourceView = vc.view
+            sheet.completionWithItemsHandler = { _, done, _, _ in call.resolve(["shared": done]) }
+            vc.present(sheet, animated: true)
         }
     }
 
@@ -85,8 +157,15 @@ public class DualCameraPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func deleteFiles(_ call: CAPPluginCall) {
         let paths = call.getArray("paths", String.self) ?? []
         let root = (try? DualRecorder.rootFolder().path) ?? "/nonexistent"
-        for p in paths where p.hasPrefix(root) {   // only ever delete Dryv's own drive files
-            try? FileManager.default.removeItem(atPath: p)
+        for p in paths {
+            // Only ever delete Dryv's own drive files: <root>/<drive id>/<file>. The
+            // root is worked out again because iOS moves it when the app updates.
+            let u = URL(fileURLWithPath: p), drive = u.deletingLastPathComponent().lastPathComponent
+            guard UUID(uuidString: drive) != nil else { continue }
+            let dir = URL(fileURLWithPath: root).appendingPathComponent(drive)
+            try? FileManager.default.removeItem(at: dir.appendingPathComponent(u.lastPathComponent))
+            let left = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+            if left.allSatisfy({ $0 == "drive.json" }) { try? FileManager.default.removeItem(at: dir) }
         }
         call.resolve()
     }
@@ -112,13 +191,26 @@ final class DualRecorder: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
 
     // recording state, only touched on `queue`
     private var recording = false
-    private var folder: URL?
-    private var startTime: CMTime?
-    private var onStarted: (() -> Void)?
-    private var writers: [String: AVAssetWriter] = [:]
-    private var inputs: [String: AVAssetWriterInput] = [:]
+    private var writer: DriveWriter?
+    private var startedAt: CFTimeInterval?
+    private var onStarted: ((Bool) -> Void)?
 
-    init(withAudio: Bool) { self.withAudio = withAudio }
+    // what happened during the drive, for the test report
+    private var interruptions: [[String: Any]] = []
+    private var dropped = ["road": 0, "driver": 0]
+    private var hottest = 0
+    private var fps: Int32 = 24
+    private var observers: [NSObjectProtocol] = []
+    private var pressure: NSKeyValueObservation?
+    private var devices: [AVCaptureDevice] = []
+    private var wantRunning = false
+
+    init(withAudio: Bool) {
+        self.withAudio = withAudio
+        super.init()
+    }
+
+    deinit { observers.forEach { NotificationCenter.default.removeObserver($0) } }
 
     static func askAccess(_ done: @escaping (Bool, Bool) -> Void) {
         AVCaptureDevice.requestAccess(for: .video) { video in
@@ -150,7 +242,10 @@ final class DualRecorder: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         let orientation = DualRecorder.currentOrientation()
         queue.async {
             do {
+                self.useSharedAudio()
                 let driver = try self.configure(orientation: orientation)
+                self.watch()
+                self.wantRunning = true
                 self.session?.startRunning()
                 DispatchQueue.main.async { done(.success(driver)) }
             } catch let e as RecorderError {
@@ -163,9 +258,108 @@ final class DualRecorder: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
 
     func close() {
         queue.async {
+            self.wantRunning = false
+            if let w = self.writer {   // closed in the middle of a drive: keep what was filmed
+                self.recording = false
+                self.writer = nil
+                w.finish { _ in }
+            }
+            self.pressure = nil
+            self.observers.forEach { NotificationCenter.default.removeObserver($0) }
+            self.observers = []
             self.session?.stopRunning()
             self.session = nil
+            if self.withAudio { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
         }
+    }
+
+    // Record the turn-signal click without cutting off directions or music, and
+    // without their sound cutting off the recording.
+    private var sharedAudio = false
+    private func useSharedAudio() {
+        guard withAudio else { return }
+        let a = AVAudioSession.sharedInstance()
+        do {
+            try a.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .defaultToSpeaker, .allowBluetoothA2DP])
+            try a.setActive(true)
+            sharedAudio = true
+        } catch { sharedAudio = false }   // the camera session sets up sound itself
+    }
+
+    // Keep the cameras going whatever happens around them.
+    private func watch() {
+        guard let s = session else { return }
+        let nc = NotificationCenter.default
+        func on(_ name: Notification.Name, _ object: Any?, _ fn: @escaping (Notification) -> Void) {
+            observers.append(nc.addObserver(forName: name, object: object, queue: nil) { [weak self] n in self?.queue.async { fn(n) } })
+        }
+        on(.AVCaptureSessionWasInterrupted, s) { [weak self] n in
+            self?.note("interrupted", (n.userInfo?[AVCaptureSessionInterruptionReasonKey] as? NSNumber)?.intValue ?? 0)
+        }
+        on(.AVCaptureSessionInterruptionEnded, s) { [weak self] _ in self?.note("resumed", 0); self?.restartIfNeeded() }
+        on(.AVCaptureSessionRuntimeError, s) { [weak self] n in
+            self?.note("error", (n.userInfo?[AVCaptureSessionErrorKey] as? NSError)?.code ?? 0)
+            self?.queue.asyncAfter(deadline: .now() + 0.5) { self?.restartIfNeeded() }
+        }
+        on(UIApplication.didBecomeActiveNotification, nil) { [weak self] _ in self?.restartIfNeeded() }
+        // iOS stops the video encoder in the background: close the files properly first
+        observers.append(nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self = self else { return }
+            var task = UIBackgroundTaskIdentifier.invalid
+            let end = { if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid } }
+            task = UIApplication.shared.beginBackgroundTask(expirationHandler: end)
+            self.queue.async {
+                guard self.recording, let w = self.writer else { return DispatchQueue.main.async(execute: end) }
+                self.note("background", 0)
+                w.closePart { DispatchQueue.main.async(execute: end) }
+            }
+        })
+        // the phone may be turned in its mount while the cameras are open
+        observers.append(nc.addObserver(forName: UIDevice.orientationDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                let o = DualRecorder.currentOrientation()
+                self?.queue.async { if self?.recording == false { self?.turn(to: o) } }
+            }
+        })
+        DispatchQueue.main.async { UIDevice.current.beginGeneratingDeviceOrientationNotifications() }
+        // a hot phone: fewer pictures a second instead of iOS switching the cameras off
+        pressure = devices.first?.observe(\.systemPressureState, options: [.initial, .new]) { [weak self] d, _ in
+            let level = d.systemPressureState.level
+            self?.queue.async { self?.handle(level) }
+        }
+    }
+
+    private func note(_ what: String, _ code: Int) {
+        guard recording, interruptions.count < 50 else { return }
+        interruptions.append(["t": elapsed(), "what": what, "code": code])
+    }
+
+    private func restartIfNeeded() {
+        guard wantRunning, let s = session, !s.isRunning else { return }
+        if sharedAudio { try? AVAudioSession.sharedInstance().setActive(true) }
+        s.startRunning()
+    }
+
+    private func handle(_ level: AVCaptureDevice.SystemPressureState.Level) {
+        let heat = level == .nominal ? 0 : level == .fair ? 1 : level == .serious ? 2 : 3
+        hottest = max(hottest, heat)
+        let want: Int32 = heat >= 3 ? 12 : heat == 2 ? 15 : 24
+        guard want != fps else { return }
+        fps = want
+        for d in devices { try? setFrameRate(d, fps: want) }
+    }
+
+    private func turn(to o: AVCaptureVideoOrientation) {
+        for out in [roadOut, driverOut] {
+            if let c = out.connection(with: .video), c.isVideoOrientationSupported, c.videoOrientation != o { c.videoOrientation = o }
+        }
+    }
+
+    private func elapsed() -> Double { startedAt.map { CACurrentMediaTime() - $0 } ?? 0 }
+
+    /// The folder being recorded into (nil when not recording), seconds so far, and whether the driver is filmed.
+    func status(_ done: @escaping (String?, Double, Bool) -> Void) {
+        queue.async { done(self.recording ? self.writer?.folder.lastPathComponent : nil, self.elapsed(), self.hasDriver) }
     }
 
     private func configure(orientation: AVCaptureVideoOrientation) throws -> Bool {
@@ -175,6 +369,7 @@ final class DualRecorder: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         let front = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front)
         let multi = DualRecorder.multiCamSupported && front != nil
         let s: AVCaptureSession = multi ? AVCaptureMultiCamSession() : AVCaptureSession()
+        if sharedAudio { s.automaticallyConfiguresApplicationAudioSession = false }
         s.beginConfiguration()
         defer { s.commitConfiguration() }
         if !multi { s.sessionPreset = .hd1280x720 }
@@ -227,6 +422,7 @@ final class DualRecorder: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
                 s.addOutput(audioOut)
             }
         }
+        devices = [back] + (hasDriver ? [front].compactMap { $0 } : [])
         session = s
         return hasDriver
     }
@@ -269,6 +465,8 @@ final class DualRecorder: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     }
 
     private func setFrameRate(_ device: AVCaptureDevice, fps: Int32) throws {
+        // asking for a rate the format doesn't have would crash the app
+        guard device.activeFormat.videoSupportedFrameRateRanges.contains(where: { $0.minFrameRate <= Double(fps) && $0.maxFrameRate >= Double(fps) }) else { return }
         try device.lockForConfiguration()
         device.activeVideoMinFrameDuration = CMTime(value: 1, timescale: fps)
         device.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: fps)
@@ -276,6 +474,7 @@ final class DualRecorder: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     }
 
     static func currentOrientation() -> AVCaptureVideoOrientation {
+        if !Thread.isMainThread { return DispatchQueue.main.sync { currentOrientation() } }
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         switch scene?.interfaceOrientation ?? .portrait {
         case .landscapeLeft: return .landscapeLeft
@@ -287,97 +486,70 @@ final class DualRecorder: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
 
     // MARK: recording
 
-    func startRecording(into dir: URL, started: @escaping () -> Void) {
+    /// started(true) on the first picture; started(false) if none came within 8 seconds.
+    func startRecording(into dir: URL, started: @escaping (Bool) -> Void) {
         let orientation = DualRecorder.currentOrientation()
         queue.async {
-            // the phone may have been turned since the cameras opened
-            for out in [self.roadOut, self.driverOut] {
-                if let c = out.connection(with: .video), c.isVideoOrientationSupported { c.videoOrientation = orientation }
-            }
-            self.folder = dir
-            self.writers = [:]
-            self.inputs = [:]
-            self.startTime = nil
+            self.turn(to: orientation)   // the phone may have been turned since the cameras opened
+            self.writer = DriveWriter(folder: dir, queue: self.queue)
+            self.startedAt = nil
+            self.interruptions = []
+            self.dropped = ["road": 0, "driver": 0]
             self.onStarted = started
             self.recording = true
+            self.restartIfNeeded()
+            self.queue.asyncAfter(deadline: .now() + 8) {
+                guard let cb = self.onStarted, self.writer?.folder == dir else { return }
+                self.onStarted = nil
+                self.recording = false
+                self.writer = nil
+                DispatchQueue.main.async { cb(false) }
+            }
         }
     }
 
-    func stopRecording(_ done: @escaping ([String: String]) -> Void) {
+    func stopRecording(_ done: @escaping ([[String: Any]], [String: Any]) -> Void) {
         queue.async {
+            let length = self.elapsed()
             self.recording = false
-            self.onStarted?()   // never leave the start call hanging
+            let waiting = self.onStarted   // never leave the start call hanging
             self.onStarted = nil
-            let group = DispatchGroup()
-            var files: [String: String] = [:]
-            let lock = NSLock()
-            for (cam, w) in self.writers {
-                guard w.status == .writing else { continue }
-                self.inputs[cam]?.markAsFinished()
-                group.enter()
-                w.finishWriting {
-                    if w.status == .completed { lock.lock(); files[cam] = w.outputURL.path; lock.unlock() }
-                    group.leave()
-                }
-            }
-            group.notify(queue: self.queue) {
-                self.writers = [:]
-                self.inputs = [:]
-                DispatchQueue.main.async { done(files) }
+            waiting?(false)
+            guard let w = self.writer else { return DispatchQueue.main.async { done([], [:]) } }
+            w.finish { parts in
+                let report: [String: Any] = [
+                    "seconds": length, "frames": w.frames, "encoderBusy": w.notReady, "dropped": self.dropped,
+                    "interruptions": self.interruptions, "failures": w.failures, "heat": self.hottest, "fps": self.fps,
+                    "parts": parts.count, "freeMB": Int(min(DriveWriter.freeBytes(), 1 << 50) / 1_000_000),
+                    "model": DualRecorder.model(), "ios": ProcessInfo.processInfo.operatingSystemVersionString,
+                ]
+                self.writer = nil
+                DispatchQueue.main.async { done(parts, report) }
             }
         }
     }
 
-    private func writer(for cam: String, sample: CMSampleBuffer) -> AVAssetWriterInput? {
-        if let i = inputs[cam] { return i }
-        guard let dir = folder, let start = startTime else { return nil }
-        let isAudio = cam == "audio"
-        let url = dir.appendingPathComponent(isAudio ? "sound.m4a" : "\(cam).mp4")
-        guard let w = try? AVAssetWriter(outputURL: url, fileType: isAudio ? .m4a : .mp4) else { return nil }
-        // write the file in pieces, so a crash or a dead battery keeps most of the drive
-        w.movieFragmentInterval = CMTime(seconds: 4, preferredTimescale: 600)
-        let input: AVAssetWriterInput
-        if isAudio {
-            input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
-                AVFormatIDKey: kAudioFormatMPEG4AAC, AVNumberOfChannelsKey: 1, AVSampleRateKey: 44100, AVEncoderBitRateKey: 64000,
-            ])
-        } else {
-            guard let fmt = CMSampleBufferGetFormatDescription(sample) else { return nil }
-            let d = CMVideoFormatDescriptionGetDimensions(fmt)
-            input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-                AVVideoCodecKey: AVVideoCodecType.h264,
-                AVVideoWidthKey: d.width, AVVideoHeightKey: d.height,
-                AVVideoCompressionPropertiesKey: [
-                    AVVideoAverageBitRateKey: cam == "road" ? 2_000_000 : 600_000,
-                    AVVideoExpectedSourceFrameRateKey: 24,
-                    AVVideoMaxKeyFrameIntervalKey: 24,   // a key frame every second: fast seeking for the coach
-                ],
-            ])
-        }
-        input.expectsMediaDataInRealTime = true
-        guard w.canAdd(input) else { return nil }
-        w.add(input)
-        guard w.startWriting() else { return nil }
-        w.startSession(atSourceTime: start)   // every file starts at the same instant
-        writers[cam] = w
-        inputs[cam] = input
-        return input
+    static func model() -> String {
+        var u = utsname()
+        uname(&u)
+        return withUnsafeBytes(of: &u.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+    }
+
+    func captureOutput(_ output: AVCaptureOutput, didDrop sample: CMSampleBuffer, from connection: AVCaptureConnection) {
+        guard recording, output !== audioOut else { return }
+        dropped[output === roadOut ? "road" : "driver", default: 0] += 1
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sample: CMSampleBuffer, from connection: AVCaptureConnection) {
         let cam = output === roadOut ? "road" : output === driverOut ? "driver" : "audio"
         if recording {
-            let pts = CMSampleBufferGetPresentationTimeStamp(sample)
-            if startTime == nil {
-                guard cam != "audio" else { return }   // start on a picture, not on sound
-                startTime = pts
+            guard let w = writer, w.append(cam, sample) else { return }
+            if startedAt == nil {
+                startedAt = CACurrentMediaTime()
                 let cb = onStarted
                 onStarted = nil
-                DispatchQueue.main.async { cb?() }
+                DispatchQueue.main.async { cb?(true) }
             }
-            guard let start = startTime, pts >= start, let input = writer(for: cam, sample: sample),
-                  input.isReadyForMoreMediaData else { return }
-            input.append(sample)
         } else if cam != "audio" {
             preview(cam, sample)
         }

@@ -576,4 +576,9 @@ export default {
   "Fog": "Niebla",
   "Thunderstorm": "Tormenta eléctrica",
   "Weather data source: Environment and Climate Change Canada": "Fuente de los datos del tiempo: Environment and Climate Change Canada",
+  "Turn the phone sideways so the cameras see more of the road.": "Gira el teléfono en horizontal para que las cámaras vean más de la carretera.",
+  "Your phone is low on space. Free up about 2 GB before a long drive.": "A tu teléfono le queda poco espacio. Libera unos 2 GB antes de un viaje largo.",
+  "GPS is weak here. It usually gets better outside.": "La señal GPS es débil aquí. Suele mejorar al aire libre.",
+  "The drive could not be saved: {msg}": "No se pudo guardar el viaje: {msg}",
+  "Your last drive was saved.": "Se guardó tu último viaje.",
 };

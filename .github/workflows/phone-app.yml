@@ -43,7 +43,7 @@ jobs:
           retention-days: 30
 
   ios:
-    runs-on: macos-26   # Capacitor 8 needs Xcode 26
+    runs-on: macos-26   # Capacitor 8 needs Xcode 26; the simulator never finishes on the Intel ones
     timeout-minutes: 40
     defaults:
       run:
@@ -64,3 +64,52 @@ jobs:
           xcodebuild -project App.xcodeproj -scheme App -configuration Debug -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" \
             -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build | tail -40
           exit ${PIPESTATUS[0]}
+      # The simulator has no cameras, so a made-up drive goes through the real
+      # recorder, file, video and GPS code (native/ios/App/App/SelfTest.swift).
+      - name: Check a made-up drive in the iPhone simulator
+        timeout-minutes: 24
+        working-directory: native/ios/App
+        run: |
+          cp ../selftest.js App/public/lib/selftest.js
+          set -o pipefail
+          log="$RUNNER_TEMP/self.log"; touch "$log"
+          # every simulator command gets a time limit: a stuck one used to hang the whole job
+          lim() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+          say() { echo "$(date +%T) $*"; }
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
+          lim 60 xcrun simctl boot "$id" > /dev/null 2>&1 &   # starts up while the app builds
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" \
+            -destination 'generic/platform=iOS Simulator' ONLY_ACTIVE_ARCH=YES -derivedDataPath "$RUNNER_TEMP/sim" build | tail -5
+          say built
+          lim 180 xcrun simctl bootstatus "$id" -b > /dev/null || say "simulator slow to start"
+          lim 90 xcrun simctl install "$id" "$RUNNER_TEMP/sim/Build/Products/Debug-iphonesimulator/App.app" || say "install stuck"
+          lim 30 xcrun simctl privacy "$id" grant location ca.dryv.app || say "location permission stuck"
+          lim 30 xcrun simctl location "$id" start --speed=14 43.2557,-79.8711 43.2400,-79.7600 || say "location stuck"
+          say "simulator ready"
+          SIMCTL_CHILD_DRYV_SELFTEST=1 xcrun simctl launch --console-pty "$id" ca.dryv.app > "$log" 2>&1 &
+          for i in $(seq 1 150); do sleep 5; grep -q "SELFTEST DONE" "$log" && break; done
+          say "check over"
+          # the result first, readable on the run's summary without the log
+          grep SELFTEST "$log" || true
+          lines=$( (grep SELFTEST "$log" || tail -25 "$log") | sed 's/.*SELFTEST //' | cut -c1-1200 | tail -5 | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=iPhone simulator::$lines"
+          grep -E "FILES" "$log" | tail -150 || true
+          kill $(jobs -p) 2>/dev/null || true
+          grep -q "SELFTEST DONE pass" "$log"
+      # on its own, so a stuck simulator can't hide the result or hang the job
+      - name: Close the simulator
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          perl -e 'alarm shift; exec @ARGV' 20 xcrun simctl io booted screenshot "$RUNNER_TEMP/sim.png" || true
+          perl -e 'alarm shift; exec @ARGV' 30 xcrun simctl shutdown all || true
+          killall -9 Simulator com.apple.CoreSimulator.CoreSimulatorService launchd_sim 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone-simulator
+          path: |
+            ${{ runner.temp }}/self.log
+            ${{ runner.temp }}/sim.png
+          retention-days: 7
