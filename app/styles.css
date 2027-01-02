@@ -325,6 +325,23 @@ h1 { font-size: 36px; }
 #leaves { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
 main { position: relative; z-index: 1; }
 
+/* A real person driving, behind the welcome and sign-in screens (lib/livebg.js).
+   The veil tints it to the theme and keeps every word easy to read. */
+#live-bg { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+#live-bg .shot { position: absolute; inset: 0; background: url(media/welcome.jpg) 0 50% / cover no-repeat; }
+#live-bg video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 0 50%; opacity: 0; transition: opacity .9s ease; }
+#live-bg video.on { opacity: 1; }
+#live-bg::after { content: ''; position: absolute; inset: 0;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--paper) 46%, transparent), color-mix(in srgb, var(--paper) 62%, transparent) 40%, color-mix(in srgb, var(--paper) 82%, transparent)); }
+/* Upright phones: keep the driver and the wheel both in view, either side of the
+   logo, and fade the picture out where the cards begin. */
+@media (max-aspect-ratio: 1/1) {
+  #live-bg .shot { bottom: auto; height: 58%; background-position: 27% 50%; -webkit-mask-image: linear-gradient(#000 62%, transparent); mask-image: linear-gradient(#000 62%, transparent); }
+  #live-bg video { object-position: 27% 50%; }
+}
+body.live .card { background: color-mix(in srgb, var(--card) 84%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+body.live .muted { color: color-mix(in srgb, var(--muted) 55%, var(--ink)); }
+
 /* Home: "put Dryv on your home screen" / "new version ready" card */
 .get-app { gap: 12px; }
 .get-app h3 { margin: 0 0 2px; }

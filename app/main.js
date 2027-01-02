@@ -6,6 +6,7 @@ import { buildReport, readiness, readinessLine, applyFeedback } from './lib/coac
 import { transition, setDirection, wireTilt, wirePresses, slab, haptic } from './lib/motion.js';
 import { brandHTML, brandHeroHTML, dialSVG, startSweeps, wakeDial, followDial } from './lib/brand.js';
 import { startLeaves } from './lib/leaves.js';
+import { createLiveBg } from './lib/livebg.js';
 import { t, setLang, pickLang, LANGS, lang } from './lib/i18n.js';
 import { isNativeApp } from './lib/native.js';
 import { device, isInstalled, latestAndroid, installedBuild, APK_URL } from './lib/install.js';
@@ -86,6 +87,7 @@ const reportError = createReporter((note) => cloud.pushError(note),
   () => cloud.cloudEnabled && !!cloud.user());
 
 let leaves = null; // the falling-leaves background
+let liveBg = null; // the person driving, behind the welcome and sign-in screens
 const go = (hash) => { location.hash = hash; };
 // The screen being opened right now. A screen that finishes loading after the
 // person has already moved on must not cover the newer screen (render() stops it).
@@ -98,7 +100,7 @@ let quiet = null; // the hash of the screen being redrawn quietly
 let movedInApp = false;
 // Builds the next screen off to the side, then swaps it in with a smooth
 // transition. Returns the new screen so callers can wire it up right away.
-function render(html, { dark = false } = {}) {
+function render(html, { dark = false, live = false } = {}) {
   if (routeHash !== null && routeHash !== location.hash) throw STALE;
   const calm = quiet === location.hash;
   const next = document.createElement('div');
@@ -109,6 +111,8 @@ function render(html, { dark = false } = {}) {
     $app.className = dark ? 'dark-screen' : '';
     $app.replaceChildren(next);
     leaves?.[dark ? 'pause' : 'resume']();
+    document.body.classList.toggle('live', live);
+    liveBg?.[live ? 'show' : 'hide']();
     if (!calm) window.scrollTo(0, 0);
   };
   if (calm) { const y = scrollY; swap(); scrollTo(0, y); }
@@ -199,7 +203,7 @@ screens.welcome = async () => {
     <a class="ghost center" href="#/sample">${t('See a sample drive')}</a>
     ${agreeLine()}
     ${notOfficialLine()}
-  `);
+  `, { live: true });
   startSweeps(root);
   wireLangSelect(root, () => { leave(); screens.welcome(); });
   const agree = root.querySelector('#agree'), btn = root.querySelector('#go');
@@ -238,7 +242,7 @@ screens.signin = async () => {
         ${mode === 'in' ? `<button class="ghost" id="forgot">${t('Forgot password')}</button>` : ''}
       </div>
       ${agreeLine()}
-    `);
+    `, { live: true });
     startSweeps(root);
     if (root.querySelector('#google')) root.querySelector('#google').onclick = async () => {
       try { await cloud.signInGoogle(); } catch (e) { draw(t(cloud.friendlyAuthError(e))); }
@@ -1413,6 +1417,8 @@ async function boot() {
   watchErrors((err, where) => { if (err !== STALE) reportError(err, where); });
   await applyTheme();
   try { await setLang(pickLang(await local.get('lang'), navigator.languages || [navigator.language])); } catch (e) { console.error('Language failed to load', e); }
+  const bg = document.getElementById('live-bg');
+  if (bg) liveBg = createLiveBg(bg);
   const canvas = document.getElementById('leaves');
   if (canvas) leaves = startLeaves(canvas);
   if (cloud.cloudEnabled) {
