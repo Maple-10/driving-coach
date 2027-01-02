@@ -97,6 +97,9 @@ const go = (hash) => { location.hash = hash; };
 // person has already moved on must not cover the newer screen (render() stops it).
 let routeHash = null;
 const STALE = Symbol('stale screen');
+// Counts screen changes: a screen that waits for data first checks nobody moved on meanwhile.
+let visit = 0;
+const stillHere = (mine) => { if (mine !== visit) throw STALE; };
 // Set while a screen is redrawn in place with fresher data: no slide, keep the scroll.
 let quiet = null; // the hash of the screen being redrawn quietly
 // True once the person has moved between screens in this visit, so "Back" can use
@@ -314,6 +317,7 @@ function ringSvg(pct) {
 const animateRings = (root) => requestAnimationFrame(() => requestAnimationFrame(() => root.querySelectorAll('.ring .fill').forEach((c) => { c.style.strokeDashoffset = c.dataset.off; })));
 
 screens.home = async () => {
+  const mine = visit;
   const drives = await listDrives();
   const done = drives.filter((d) => d.status === 'done');
   const waiting = drives.find((d) => d.status === 'analysing' && !d.remoteOnly);
@@ -321,6 +325,7 @@ screens.home = async () => {
   const last = done[0];
   const test = (await local.get('test')) || {};
   const redraw = quiet === location.hash; // a quiet refresh while the person is looking: don't replay the sweep
+  stillHere(mine);
   const root = render(`
     <div class="top">${brandHTML()}<button class="icon-btn right" data-go="#/settings" aria-label="${t('Settings')}">${I.gear}</button></div>
     <div class="stack" style="gap:4px">
@@ -655,6 +660,7 @@ screens.analyse = async (id) => {
 screens.sample = async () => screens.drive('sample', await loadSampleDrive());
 
 screens.drive = async (id, sample = null) => {
+  const mine = visit;
   const drive = sample || await getDrive(id);
   if (!drive) return go('#/');
   if (drive.status !== 'done') return go(`#/analyse/${id}`);
@@ -669,6 +675,7 @@ screens.drive = async (id, sample = null) => {
   const fresh = sample ? [] : newBadgesFor(drive, all);
   const fixedNow = drive.remoteOnly || sample ? [] : spotsFixedBy(drive, all);
   const tester = !drive.remoteOnly && !sample && !!(await local.get('tester'));
+  stillHere(mine);
   const root = render(`
     ${topBar(consent ? '#/' : '#/welcome', '')}
     <p class="eyebrow" style="margin-top:-8px">${sample ? `${t('Sample drive')} · ` : ''}${mock ? `${t('Mock G2 test')} · ` : ''}${esc(driveMeta(drive))}</p>
@@ -737,6 +744,7 @@ screens.drive = async (id, sample = null) => {
 };
 
 screens.replay = async (id, which) => {
+  const mine = visit;
   const drive = await local.getDrive(id);
   const videos = drive && await local.getVideos(id);
   if (!drive || !videos?.road) { toast(t("The video for this drive isn't on this phone.")); return go(`#/drive/${id}`); }
@@ -765,6 +773,7 @@ screens.replay = async (id, which) => {
   const isCheck = ev.kind ? ev.kind === 'turn' || ev.kind === 'lane' : ev.skill !== 'stop';
   const n = rep.fixes.length;
   const title = fixIndex != null ? t('Fix {i} of {n} · at {time}', { i: fixIndex + 1, n, time: fmtClock(ev.t) }) : t('At {time}', { time: fmtClock(ev.t) });
+  stillHere(mine);
   const root = render(`
     ${topBar(`#/drive/${id}`, esc(title))}
     <div class="replay-videos">
@@ -1477,6 +1486,7 @@ screens.try = async () => {
 // --- router ---------------------------------------------------------------------
 async function route() {
   routeHash = location.hash;
+  visit++;
   leave();
   const parts = (location.hash.replace(/^#\/?/, '') || '').split('/');
   const name = parts[0] || 'home';
