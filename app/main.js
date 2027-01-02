@@ -406,6 +406,7 @@ async function getAppCard(box) {
 screens.setup = async (mode = 'practice') => {
   const mock = mode === 'mock';
   const { openCameras, closeCameras } = await import('./lib/recorder.js');
+  const { askMotionPermission } = await import('./lib/capture/imu.js');
   const root = render(`
     ${topBar('#/', t('Before you drive'))}
     <div class="seg" role="group" aria-label="${t('Kind of drive')}">
@@ -441,6 +442,13 @@ screens.setup = async (mode = 'practice') => {
     gpsWatch = navigator.geolocation.watchPosition((p) => (p.coords.accuracy <= 50 ? set('#c-gps', true, t('GPS is on')) : set('#c-gps', false, t('GPS is weak here. It usually gets better outside.'))), () => set('#c-gps', false, t('GPS is off. Stops will be judged from video only.')), { enableHighAccuracy: true });
   } else set('#c-gps', false, t('No GPS on this device'));
 
+  root.querySelector('#start').onclick = async () => {
+    // iPhones only share motion data after a tap, and the microphone (for the
+    // turn-signal tick) is asked for now, while parked, not mid-drive
+    await askMotionPermission();
+    if (!cams?.native) try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((tr) => tr.stop()); } catch { /* fine: signals just won't be checked */ }
+    window.__handoffCams = cams; go(`#/recording/${mock ? 'mock' : 'practice'}`);
+  };
   try {
     cams = await openCameras();
     if (!alive) return closeCameras(cams);
@@ -480,14 +488,6 @@ screens.setup = async (mode = 'practice') => {
     err.textContent = e.name === 'NotAllowedError' ? t('Camera access was blocked. Allow the camera for this site in your browser settings, then try again.') : (e.message || t('Could not open the camera.'));
     set('#c-road', false, t('Road camera is off'));
   }
-  const { askMotionPermission } = await import('./lib/capture/imu.js');
-  root.querySelector('#start').onclick = async () => {
-    // iPhones only share motion data after a tap, and the microphone (for the
-    // turn-signal tick) is asked for now, while parked, not mid-drive
-    await askMotionPermission();
-    if (!cams?.native) try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((tr) => tr.stop()); } catch { /* fine: signals just won't be checked */ }
-    window.__handoffCams = cams; go(`#/recording/${mock ? 'mock' : 'practice'}`);
-  };
 };
 
 screens.recording = async (mode = 'practice') => {
