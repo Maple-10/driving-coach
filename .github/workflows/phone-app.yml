@@ -83,8 +83,15 @@ jobs:
           date; echo "simulator ready"
           SIMCTL_CHILD_DRYV_SELFTEST=1 xcrun simctl launch --console-pty "$id" ca.dryv.app > "$RUNNER_TEMP/self.log" 2>&1 &
           for i in $(seq 1 72); do sleep 5; grep -q "SELFTEST DONE" "$RUNNER_TEMP/self.log" && break; done
-          grep SELFTEST "$RUNNER_TEMP/self.log" || tail -50 "$RUNNER_TEMP/self.log"
           xcrun simctl io "$id" screenshot "$RUNNER_TEMP/sim.png" || true
+          # close the simulator, or the job hangs at the end waiting for it
+          xcrun simctl terminate "$id" ca.dryv.app || true
+          xcrun simctl shutdown "$id" || true
+          killall Simulator 2>/dev/null || true
+          grep SELFTEST "$RUNNER_TEMP/self.log" || tail -50 "$RUNNER_TEMP/self.log"
+          # the result on the run's summary, so it can be read without the log
+          lines=$( (grep SELFTEST "$RUNNER_TEMP/self.log" || tail -25 "$RUNNER_TEMP/self.log") | sed 's/.*SELFTEST //' | cut -c1-1200 | tail -25 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=iPhone simulator::$lines"
           grep -q "SELFTEST DONE pass" "$RUNNER_TEMP/self.log"
       - uses: actions/upload-artifact@v4
         if: always()
