@@ -44,6 +44,12 @@ enum SelfTest {
             say("road file \(size / 1_000_000) MB")
             let args: [String: Any] = ["part": parts[0], "short": parts[1], "crash": left[0]]
             DispatchQueue.main.async {
+                // how far it got, in case it never finishes
+                Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in
+                    web.evaluateJavaScript("window.selftestNow ? window.selftestNow() : 'not started'") { v, e in
+                        say("so far \(v ?? e?.localizedDescription ?? "nothing")")
+                    }
+                }
                 web.callAsyncJavaScript("return await (await import('/lib/selftest.js')).run(part, short, crash)",
                                         arguments: args, in: nil, in: .page) { r in
                     switch r {

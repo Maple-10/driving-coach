@@ -7,15 +7,15 @@ import { nativeInfo, setNativeRoot, fileUrl, dualCamera } from './native.js';
 
 export async function run(part, short, crash) {
   const out = { ok: false, steps: [] };
+  window.selftestNow = () => JSON.stringify(out);   // read by SelfTest.swift while this runs
+  const at = (name) => { out.now = name; };
+  const within = (ms, what, job) => Promise.race([job, new Promise((_, no) => setTimeout(() => no(new Error(`stuck on ${what}`)), ms))]);
   try {
     const info = await nativeInfo();
     setNativeRoot(info.root);
     out.steps.push(`info ${JSON.stringify(info)}`);
     // jump around the long video and read the time off the picture
-    const check = async (path, times) => {
-      const limit = new Promise((_, no) => setTimeout(() => no(new Error(`stuck on ${path.split('/').pop()}`)), 60000));
-      return Promise.race([look(path, times), limit]);
-    };
+    const check = (path, times) => within(60000, path.split('/').pop(), look(path, times));
     const look = async (path, times) => {
       const v = document.createElement('video');
       const dur = await openVideo(v, fileUrl(path));
@@ -40,16 +40,22 @@ export async function run(part, short, crash) {
     out.steady = await check(part.road, steady);
     out.driver = await check(part.driver, jumps);
     out.crash = await check(crash.road, [1, crash.duration / 2, crash.duration - 2]);
+    at('signal');
     const sig = await signalFromVideoFile(await (await fetch(fileUrl(part.audio))).blob());
     out.signal = sig.spans;
-    const r = await watchDrive({ roadBlob: fileUrl(short.road), driverBlob: fileUrl(short.driver) });
-    out.watched = { road: r.road.length, driver: r.driver.length, sec: r.durationSec };
+    // location before the slow part, so one cannot hide the other
+    at('location');
     let fixes = 0;
     const sub = await dualCamera().addListener('location', () => { fixes++; });
     await dualCamera().startLocation();
     await new Promise((s) => setTimeout(s, 6000));
     await dualCamera().stopLocation(); sub.remove();
     out.locationFixes = fixes;
+    at('watch');
+    const t1 = performance.now();
+    const r = await within(200000, 'watching the drive', watchDrive({ roadBlob: fileUrl(short.road), driverBlob: fileUrl(short.driver), onProgress: (p) => { out.progress = p; } }));
+    out.watchMs = Math.round(performance.now() - t1);
+    out.watched = { road: r.road.length, driver: r.driver.length, sec: r.durationSec };
     const near = (o) => o.worst < 0.3;
     out.ok = near(out.road) && near(out.steady) && near(out.driver) && near(out.crash) && r.road.length > 100 && r.driver.length > 200 && fixes > 0;
   } catch (e) { out.error = `${e.message} ${e.stack || ''}`; }

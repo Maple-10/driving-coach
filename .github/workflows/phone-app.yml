@@ -72,27 +72,32 @@ jobs:
         run: |
           cp ../selftest.js App/public/lib/selftest.js
           set -o pipefail
+          log="$RUNNER_TEMP/self.log"; touch "$log"
+          # every simulator command gets a time limit: a stuck one used to hang the whole job
+          lim() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+          say() { echo "$(date +%T) $*"; }
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
+          lim 60 xcrun simctl boot "$id" &   # starts up while the app builds
           xcodebuild -project App.xcodeproj -scheme App -configuration Debug -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" \
             -destination 'generic/platform=iOS Simulator' ONLY_ACTIVE_ARCH=YES -derivedDataPath "$RUNNER_TEMP/sim" build | tail -5
-          date; echo "built"
-          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
-          xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b > /dev/null
-          xcrun simctl install "$id" "$RUNNER_TEMP/sim/Build/Products/Debug-iphonesimulator/App.app"
-          xcrun simctl privacy "$id" grant location ca.dryv.app
-          xcrun simctl location "$id" start --speed=14 43.2557,-79.8711 43.2400,-79.7600
-          date; echo "simulator ready"
-          SIMCTL_CHILD_DRYV_SELFTEST=1 xcrun simctl launch --console-pty "$id" ca.dryv.app > "$RUNNER_TEMP/self.log" 2>&1 &
-          for i in $(seq 1 72); do sleep 5; grep -q "SELFTEST DONE" "$RUNNER_TEMP/self.log" && break; done
-          xcrun simctl io "$id" screenshot "$RUNNER_TEMP/sim.png" || true
-          # close the simulator, or the job hangs at the end waiting for it
-          xcrun simctl terminate "$id" ca.dryv.app || true
-          xcrun simctl shutdown "$id" || true
-          killall Simulator 2>/dev/null || true
-          grep SELFTEST "$RUNNER_TEMP/self.log" || tail -50 "$RUNNER_TEMP/self.log"
-          # the result on the run's summary, so it can be read without the log
-          lines=$( (grep SELFTEST "$RUNNER_TEMP/self.log" || tail -25 "$RUNNER_TEMP/self.log") | sed 's/.*SELFTEST //' | cut -c1-1200 | tail -25 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          say built
+          lim 180 xcrun simctl bootstatus "$id" -b > /dev/null || say "simulator slow to start"
+          lim 90 xcrun simctl install "$id" "$RUNNER_TEMP/sim/Build/Products/Debug-iphonesimulator/App.app" || say "install stuck"
+          lim 30 xcrun simctl privacy "$id" grant location ca.dryv.app || say "location permission stuck"
+          lim 30 xcrun simctl location "$id" start --speed=14 43.2557,-79.8711 43.2400,-79.7600 || say "location stuck"
+          say "simulator ready"
+          SIMCTL_CHILD_DRYV_SELFTEST=1 xcrun simctl launch --console-pty "$id" ca.dryv.app > "$log" 2>&1 &
+          for i in $(seq 1 84); do sleep 5; grep -q "SELFTEST DONE" "$log" && break; done
+          say "check over"
+          # the result first, readable on the run's summary without the log
+          lines=$( (grep SELFTEST "$log" || tail -25 "$log") | sed 's/.*SELFTEST //' | cut -c1-1200 | tail -25 | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
           echo "::notice title=iPhone simulator::$lines"
-          grep -q "SELFTEST DONE pass" "$RUNNER_TEMP/self.log"
+          lim 20 xcrun simctl io "$id" screenshot "$RUNNER_TEMP/sim.png" || true
+          # close the simulator, or the job hangs at the end waiting for it
+          lim 30 xcrun simctl shutdown "$id" || true
+          pkill -f "simctl launch" || true
+          killall -9 Simulator com.apple.CoreSimulator.CoreSimulatorService launchd_sim 2>/dev/null || true
+          grep -q "SELFTEST DONE pass" "$log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
