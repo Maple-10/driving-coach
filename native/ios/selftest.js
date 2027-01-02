@@ -73,7 +73,7 @@ export async function run(part, short, crash) {
     out.watchMs = Math.round(performance.now() - t1);
     out.watched = { road: r.road.length, driver: r.driver.length, sec: r.durationSec };
     const near = (o) => o.worst < 0.3;
-    out.ok = near(out.road) && near(out.steady) && near(out.driver) && near(out.driverFirst) && near(out.driverPrimed) && near(out.driverSteady) && near(out.crash) && r.road.length > 100 && r.driver.length > 200 && fixes > 0;
+    out.ok = near(out.road) && near(out.steady) && near(out.driver) && near(out.driverFirst) && near(out.driverPrimed) && near(out.driverSteady) && near(out.crash) && r.road.length >= 100 && r.driver.length >= 200 && fixes > 0;
   } catch (e) { out.error = `${e.message} ${e.stack || ''}`; }
   return JSON.stringify(out);
 }

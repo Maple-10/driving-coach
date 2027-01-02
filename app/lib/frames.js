@@ -103,7 +103,8 @@ export class FrameStepper {
     if (this.mode === 'play' && ahead > -0.001 && ahead <= this.o.maxAheadSec && t < (v.duration || Infinity) - 0.05) {
       if (ahead < 0.01) return; // already there
       if (await this.playTo(t)) {
-        if (v.currentTime - t > this.o.lateSec) await seek(v, t, this.o.seekWaitMs, this.o);
+        const off = v.currentTime - t;   // a busy phone can pause well past the moment, or slip back before it
+        if (off > this.o.lateSec || off < -0.06) await seek(v, t, this.o.seekWaitMs, this.o);
         return;
       }
       this.mode = 'seek'; this.canPlay = false; // playing didn't work here: jump from now on
