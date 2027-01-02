@@ -576,4 +576,9 @@ export default {
   "Fog": "Brouillard",
   "Thunderstorm": "Orage",
   "Weather data source: Environment and Climate Change Canada": "Source des données météo : Environnement et Changement climatique Canada",
+  "Turn the phone sideways so the cameras see more of the road.": "Tournez le téléphone à l'horizontale pour que les caméras voient mieux la route.",
+  "Your phone is low on space. Free up about 2 GB before a long drive.": "Votre téléphone manque d'espace. Libérez environ 2 Go avant un long trajet.",
+  "GPS is weak here. It usually gets better outside.": "Le signal GPS est faible ici. Il s'améliore généralement à l'extérieur.",
+  "The drive could not be saved: {msg}": "Le trajet n'a pas pu être enregistré : {msg}",
+  "Your last drive was saved.": "Votre dernier trajet a été enregistré.",
 };

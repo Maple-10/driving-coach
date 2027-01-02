@@ -21,12 +21,17 @@ export const FRAMES = {
   probe: 6,          // jumps to time before deciding
   maxAheadSec: 3,    // further than this ahead: jump instead
   frameWaitMs: 4000, // give up waiting for a frame after this long
+  seekWaitMs: 8000,  // a jump that takes longer than this is stuck
+  maxStuck: 4,       // this many stuck jumps in a row: stop with an error instead of hanging
 };
 
-export function seek(video, t) {
+// Resolves true when the video is there, false if it never arrived.
+export function seek(video, t, waitMs = FRAMES.seekWaitMs) {
   return new Promise((resolve) => {
-    if (Math.abs(video.currentTime - t) < 0.001 && video.readyState >= 2) return resolve();
-    const done = () => { video.removeEventListener('seeked', done); resolve(); };
+    if (Math.abs(video.currentTime - t) < 0.001 && video.readyState >= 2) return resolve(true);
+    const end = (ok) => { clearTimeout(timer); video.removeEventListener('seeked', done); resolve(ok); };
+    const done = () => end(true);
+    const timer = setTimeout(() => end(false), waitMs);
     video.addEventListener('seeked', done);
     video.currentTime = t;
   });
@@ -42,7 +47,7 @@ export function shouldPlay(seekTimesMs, o = FRAMES) {
 export class FrameStepper {
   constructor(video, o = FRAMES) {
     this.v = video; this.o = o;
-    this.mode = 'seek'; this.seekMs = [];
+    this.mode = 'seek'; this.seekMs = []; this.stuck = 0;
     this.canPlay = typeof video.requestVideoFrameCallback === 'function';
   }
 
@@ -54,7 +59,8 @@ export class FrameStepper {
       this.mode = 'seek'; this.canPlay = false; // playing didn't work here: jump from now on
     }
     const t0 = performance.now();
-    await seek(v, t);
+    if (await seek(v, t)) this.stuck = 0;
+    else if (++this.stuck >= this.o.maxStuck) throw new Error('The video stopped loading');
     if (this.mode === 'seek' && this.canPlay) {
       this.seekMs.push(performance.now() - t0);
       if (shouldPlay(this.seekMs, this.o)) this.mode = 'play';

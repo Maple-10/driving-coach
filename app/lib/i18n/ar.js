@@ -576,4 +576,9 @@ export default {
   "Fog": "ضباب",
   "Thunderstorm": "عاصفة رعدية",
   "Weather data source: Environment and Climate Change Canada": "مصدر بيانات الطقس: Environment and Climate Change Canada",
+  "Turn the phone sideways so the cameras see more of the road.": "أدر الهاتف أفقيًا لترى الكاميرات مساحة أكبر من الطريق.",
+  "Your phone is low on space. Free up about 2 GB before a long drive.": "مساحة هاتفك منخفضة. أفرغ حوالي 2 غيغابايت قبل قيادة طويلة.",
+  "GPS is weak here. It usually gets better outside.": "إشارة GPS ضعيفة هنا. تتحسن عادةً في الخارج.",
+  "The drive could not be saved: {msg}": "تعذر حفظ القيادة: {msg}",
+  "Your last drive was saved.": "تم حفظ قيادتك الأخيرة.",
 };

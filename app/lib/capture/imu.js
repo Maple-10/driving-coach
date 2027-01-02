@@ -199,5 +199,5 @@ export function recordMotion(elapsed, o = IMU) {
     samples.push({ t: Math.round(t * 100) / 100, yawRate: yr == null ? null : Math.round(yr * 100) / 100, accMag: Math.round(accMag * 1000) / 1000 });
   };
   addEventListener('devicemotion', onMotion);
-  return { stop() { removeEventListener('devicemotion', onMotion); return samples; }, get count() { return samples.length; } };
+  return { stop() { removeEventListener('devicemotion', onMotion); return samples; }, samples, get count() { return samples.length; } };
 }

@@ -576,4 +576,9 @@ export default {
   "Fog": "ਧੁੰਦ",
   "Thunderstorm": "ਗਰਜ ਨਾਲ ਤੂਫ਼ਾਨ",
   "Weather data source: Environment and Climate Change Canada": "ਮੌਸਮ ਡਾਟਾ ਸਰੋਤ: Environment and Climate Change Canada",
+  "Turn the phone sideways so the cameras see more of the road.": "ਫ਼ੋਨ ਨੂੰ ਪਾਸੇ ਵੱਲ ਘੁਮਾਓ ਤਾਂ ਜੋ ਕੈਮਰੇ ਸੜਕ ਦਾ ਵੱਧ ਹਿੱਸਾ ਵੇਖ ਸਕਣ।",
+  "Your phone is low on space. Free up about 2 GB before a long drive.": "ਤੁਹਾਡੇ ਫ਼ੋਨ ਵਿੱਚ ਥਾਂ ਘੱਟ ਹੈ। ਲੰਬੀ ਡਰਾਈਵ ਤੋਂ ਪਹਿਲਾਂ ਲਗਭਗ 2 GB ਖਾਲੀ ਕਰੋ।",
+  "GPS is weak here. It usually gets better outside.": "ਇੱਥੇ GPS ਕਮਜ਼ੋਰ ਹੈ। ਬਾਹਰ ਇਹ ਆਮ ਤੌਰ 'ਤੇ ਬਿਹਤਰ ਹੋ ਜਾਂਦਾ ਹੈ।",
+  "The drive could not be saved: {msg}": "ਡਰਾਈਵ ਸੇਵ ਨਹੀਂ ਹੋ ਸਕੀ: {msg}",
+  "Your last drive was saved.": "ਤੁਹਾਡੀ ਪਿਛਲੀ ਡਰਾਈਵ ਸੇਵ ਹੋ ਗਈ।",
 };

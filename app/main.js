@@ -9,7 +9,8 @@ import { startLeaves } from './lib/leaves.js';
 import { createLiveBg } from './lib/livebg.js';
 import { CITIES, startCity, runCityBar } from './lib/citybar.js';
 import { t, setLang, pickLang, LANGS, lang, locale } from './lib/i18n.js';
-import { isNativeApp } from './lib/native.js';
+import { isNativeApp, dualCamera, nativeInfo, keepScreenOn } from './lib/native.js';
+import { keepDrive, rescueDrive } from './lib/drivesave.js';
 import { device, isInstalled, latestAndroid, installedBuild, APK_URL } from './lib/install.js';
 import { APP_VERSION } from './lib/version.js';
 import { createReporter, watchErrors } from './lib/errors.js';
@@ -422,6 +423,8 @@ screens.setup = async (mode = 'practice') => {
       <div class="status-line no" id="c-driver">${I.dash}<span>${t('Opening the driver camera…')}</span></div>
       <div class="status-line no" id="c-gps">${I.dash}<span>${t('Finding GPS…')}</span></div>
     </div>
+    <p class="note" id="turn" hidden>${t('Turn the phone sideways so the cameras see more of the road.')}</p>
+    <p class="note" id="space" hidden>${t('Your phone is low on space. Free up about 2 GB before a long drive.')}</p>
     <p class="note" id="oneCam" hidden>${t('Your phone can only use one camera at a time here, so this drive will check stop signs but not shoulder checks. For shoulder checks too, record with a dual-camera app and use {link}.', { link: `<a href="#/upload">${t('Upload videos')}</a>` })}</p>
     <p class="error" id="err" hidden></p>
     <div class="spacer"></div>
@@ -435,22 +438,34 @@ screens.setup = async (mode = 'practice') => {
   onLeave(() => { alive = false; if (!window.__handoffCams) closeCameras(cams); if (gpsWatch != null) navigator.geolocation.clearWatch(gpsWatch); clearInterval(faceTimer); });
 
   if (navigator.geolocation) {
-    gpsWatch = navigator.geolocation.watchPosition(() => set('#c-gps', true, t('GPS is on')), () => set('#c-gps', false, t('GPS is off. Stops will be judged from video only.')), { enableHighAccuracy: true });
+    gpsWatch = navigator.geolocation.watchPosition((p) => (p.coords.accuracy <= 50 ? set('#c-gps', true, t('GPS is on')) : set('#c-gps', false, t('GPS is weak here. It usually gets better outside.'))), () => set('#c-gps', false, t('GPS is off. Stops will be judged from video only.')), { enableHighAccuracy: true });
   } else set('#c-gps', false, t('No GPS on this device'));
 
   try {
     cams = await openCameras();
     if (!alive) return closeCameras(cams);
-    root.querySelector('#road').srcObject = cams.road;
+    // the phone app's pictures arrive on canvases, the browser's as live video
+    const show = (id, src) => {
+      const v = root.querySelector(id);
+      if (!cams.native) { v.srcObject = src; return { el: v, ready: () => v.readyState >= 2 }; }
+      src.canvas.id = v.id; v.replaceWith(src.canvas);
+      return { el: src.canvas, ready: () => src.frames > 0 };
+    };
+    show('#road', cams.road);
+    if (cams.native) {
+      const portrait = matchMedia('(orientation: portrait)');
+      const hint = () => { root.querySelector('#turn').hidden = !portrait.matches; };
+      portrait.addEventListener('change', hint); onLeave(() => portrait.removeEventListener('change', hint)); hint();
+      nativeInfo().then((i) => { if (i?.freeMB < 2000) root.querySelector('#space').hidden = false; });
+    }
     set('#c-road', true, t('Road camera is on'));
     if (cams.driver) {
-      const v = root.querySelector('#driver');
-      v.srcObject = cams.driver;
+      const v = show('#driver', cams.driver);
       set('#c-driver', false, t('Looking for your face…'));
       const { faceVisible } = await import('./lib/engine.js');
       const look = async () => {
-        if (!alive || v.readyState < 2) return;
-        try { set('#c-driver', ...(await faceVisible(v) ? [true, t('Driver camera can see you')] : [false, t("Driver camera can't see your face yet. Adjust the phone.")])); } catch { set('#c-driver', true, t('Driver camera is on')); }
+        if (!alive || !v.ready()) return;
+        try { set('#c-driver', ...(await faceVisible(v.el) ? [true, t('Driver camera can see you')] : [false, t("Driver camera can't see your face yet. Adjust the phone.")])); } catch { set('#c-driver', true, t('Driver camera is on')); }
       };
       faceTimer = setInterval(look, 1500); look();
     } else {
@@ -477,10 +492,13 @@ screens.setup = async (mode = 'practice') => {
 
 screens.recording = async (mode = 'practice') => {
   const mock = mode === 'mock';
-  const cams = window.__handoffCams; window.__handoffCams = null;
+  let cams = window.__handoffCams; window.__handoffCams = null;
+  // The screen was reloaded while the phone kept recording: pick the drive up again.
+  const back = cams ? null : (await rescueDrive(saveDrive))?.resume;
+  if (back) cams = { native: true, driver: back.info.driver, close: () => dualCamera().close().catch(() => {}) };
   if (!cams) return go(`#/setup/${mock ? 'mock' : 'practice'}`);
   const { DriveRecorder } = await import('./lib/recorder.js');
-  const id = newId();
+  const id = back?.active.id || newId();
   const recorder = new DriveRecorder(id, cams);
   const root = render(`
     <div class="rec" style="margin-top:12px">${mock ? t('Mock G2 test') : t('Recording')}</div>
@@ -495,7 +513,10 @@ screens.recording = async (mode = 'practice') => {
     <p class="muted" style="font-size:18px">${t('Eyes on the road. Nothing will pop up while you drive. Your feedback will be ready when you park.')}</p>
     <button class="primary full hold" id="end"><span class="fillbar"></span><span>${mock ? t('Hold to end the test') : t('Hold to end drive')}</span></button>
   `, { dark: true });
-  await recorder.start();
+  try {
+    if (back) await recorder.resume(back.active, back.info.elapsed);
+    else await recorder.start({ id, mode: mock ? 'mock' : 'practice', owner: cloud.user()?.uid || null });
+  } catch (e) { cams.close?.(); throw e; } // still parked: the screen says what went wrong
   const timer = root.querySelector('#timer'), gpsEl = root.querySelector('#gps');
   const tick = setInterval(() => {
     timer.textContent = fmtClock(recorder.elapsed());
@@ -508,12 +529,16 @@ screens.recording = async (mode = 'practice') => {
     if (stopped) return; stopped = true;
     clearInterval(tick);
     root.querySelector('#end span:last-child').textContent = t('Saving…');
-    const { videos, gps, imu, signal, durationSec, offset } = await recorder.stop();
-    const drive = { id, createdAt: Date.now() - durationSec * 1000, durationSec, source: videos.native ? 'app' : 'recorded', mode: mock ? 'mock' : 'practice', status: 'analysing', gps, imu, signal, offset, hasDriverVideo: !!videos.driver };
-    await local.putVideos(id, videos);
-    await saveDrive(drive);
-    await local.clearChunks(id);
-    go(`#/analyse/${id}`);
+    try {
+      go(`#/analyse/${await keepDrive(recorder.active, await recorder.stop(), saveDrive)}`);
+    } catch (e) {
+      console.error(e); reportError(e, 'saving');
+      // whatever did reach the phone's storage can usually still be used
+      const saved = await rescueDrive(saveDrive);
+      if (saved?.id) return go(`#/analyse/${saved.id}`);
+      toast(t('The drive could not be saved: {msg}', { msg: e.message }));
+      go('#/');
+    }
   };
   onLeave(() => { if (!stopped) finish(); });
   // Press and hold for one second, so a bump can't end the drive.
@@ -575,12 +600,17 @@ screens.analyse = async (id) => {
   let wake = null;
   try { wake = await navigator.wakeLock?.request('screen'); } catch { /* fine */ }
   let alive = true;
-  onLeave(() => { alive = false; wake?.release?.().catch(() => {}); });
+  await keepScreenOn(true);
+  onLeave(() => { alive = false; wake?.release?.().catch(() => {}); keepScreenOn(false); });
   try {
     const videos = await local.getVideos(id);
     if (!videos?.road) throw new Error(t('The video for this drive is missing from this phone.'));
     const { watchDrive } = await import('./lib/engine.js');
+    // A long check is saved every minute, so it carries on where it stopped.
+    const partKey = `partial:${id}`;
+    const part = (await local.get(partKey)) || {};
     const samples = await watchDrive({
+      from: part.road ? part : null, onPartial: (p) => local.set(partKey, Object.assign(part, p)),
       roadBlob: videos.road, driverBlob: videos.driver || null, offset: drive.offset || 0,
       onProgress: (f, done, total) => {
         if (!alive) return;
@@ -592,7 +622,9 @@ screens.analyse = async (id) => {
     drive.durationSec = drive.durationSec || samples.durationSec;
     // uploaded drives: listen for the turn signal in the videos' own sound
     // and drives from the phone app, which records the sound in its own file
-    if (!drive.signal && (drive.source === 'upload' || videos.native)) {
+    // (once only: if listening ever makes the phone run out of memory, the next try skips it)
+    if (!drive.signal && !part.listened && (drive.source === 'upload' || videos.native)) {
+      await local.set(partKey, { ...part, listened: true });
       const { signalFromVideoFile } = await import('./lib/capture/signal.js');
       const file = videos.native ? videos.audio : videos.driver || videos.road;
       try { drive.signal = file && await signalFromVideoFile(typeof file === 'string' ? await (await fetch(file)).blob() : file); } catch { drive.signal = null; }
@@ -609,6 +641,7 @@ screens.analyse = async (id) => {
     if (drive.verdicts) drive.report = applyFeedback(drive.report, drive.verdicts);
     drive.status = 'done';
     await saveDrive(drive);
+    await local.set(partKey, null);
     if (alive) go(`#/drive/${id}`);
   } catch (e) {
     console.error(e);
@@ -847,7 +880,9 @@ function wireTester(root, drive) {
   root.querySelector('#dl')?.addEventListener('click', async () => {
     const full = (await local.getDrive(drive.id)) || drive;
     const name = `dryv-drive-${new Date(full.createdAt).toISOString().slice(0, 16).replace(/[T:]/g, '-')}.json`;
-    const file = new File([JSON.stringify(driveExport(full, { version: APP_VERSION }))], name, { type: 'application/json' });
+    const text = JSON.stringify(driveExport(full, { version: APP_VERSION }));
+    if (isNativeApp()) try { await dualCamera().shareText({ name, text }); return; } catch { /* not on this phone: share from the web view */ }
+    const file = new File([text], name, { type: 'application/json' });
     try {
       if (navigator.canShare?.({ files: [file] })) return await navigator.share({ files: [file] });
     } catch (e) { if (e?.name === 'AbortError') return; }
@@ -1471,7 +1506,8 @@ async function boot() {
     const slow = new Promise((resolve) => setTimeout(() => resolve('slow'), 8000));
     try { if (await Promise.race([cloud.initCloud(), slow]) === 'slow') console.warn('Sign-in is slow; showing the app anyway'); }
     catch (e) { console.error('Cloud sign-in unavailable', e); }
-    cloud.onUser(() => { syncPending(); route(); });
+    // never redraw over a drive being recorded: leaving that screen ends the drive
+    cloud.onUser(() => { syncPending(); if (!location.hash.startsWith('#/recording')) route(); });
     syncPending();
   }
   addEventListener('hashchange', () => { movedInApp = true; route(); });
@@ -1484,6 +1520,12 @@ async function boot() {
     try { await route(); } finally { quiet = null; }
   });
   wirePresses();
+  // A drive that never got finished (the app was closed, the battery died).
+  const saved = await rescueDrive(saveDrive);
+  if (saved?.resume) history.replaceState(null, '', `#/recording/${saved.resume.active.mode}`);
+  else if (saved?.id) toast(t('Your last drive was saved.'));
+  // test builds: tester mode is on unless it was switched off
+  if (isNativeApp() && (await local.get('tester')) === undefined && (await nativeInfo())?.testFlight) await local.set('tester', true);
   route();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
 }

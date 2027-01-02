@@ -59,7 +59,8 @@ export const local = {
   async getVideos(id) {
     const v = await tx('videos', 'readonly', (s) => req2p(s.get(id)));
     if (!v?.native) return v;
-    const { fileUrl } = await import('./native.js');
+    const { fileUrl, nativeInfo, setNativeRoot } = await import('./native.js');
+    setNativeRoot((await nativeInfo())?.root);
     return { native: true, road: fileUrl(v.road), driver: fileUrl(v.driver), audio: fileUrl(v.audio) };
   },
 
@@ -68,9 +69,17 @@ export const local = {
   async takeChunks(rec) {
     const rows = await tx('chunks', 'readonly', (s) => req2p(s.index('byRec').getAll(rec)));
     const by = {};
-    for (const r of rows) (by[r.cam] ||= []).push(r.blob);
+    for (const r of rows) if (r.blob) (by[r.cam] ||= []).push(r.blob);
     const out = {};
     for (const [cam, blobs] of Object.entries(by)) out[cam] = new Blob(blobs, { type: blobs[0].type });
+    return out;
+  },
+  // GPS and motion readings are saved every few seconds too, beside the video pieces.
+  async addSensors(rec, rows) { await tx('chunks', 'readwrite', (s) => s.add({ rec, cam: 'sensors', ...rows })); },
+  async takeSensors(rec) {
+    const rows = await tx('chunks', 'readonly', (s) => req2p(s.index('byRec').getAll(rec)));
+    const out = { gps: [], gpsWeb: [], imu: [] };
+    for (const r of rows) if (r.cam === 'sensors') for (const k of Object.keys(out)) for (const x of r[k] || []) out[k].push(x);
     return out;
   },
   async clearChunks(rec) {

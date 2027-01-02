@@ -47,6 +47,8 @@ export function driveExport(drive, { version = null, now = Date.now() } = {}) {
     report: drive.report ?? null,
     samples: drive.samples ? { road: drive.samples.road || [], driver: drive.samples.driver || null, engine: drive.samples.engine ?? null } : null,
     gps: drive.gps || null,
+    gpsSource: drive.gpsSource ?? null,
+    capture: drive.capture || null, // camera frame counts, interruptions, heat
     imu: drive.imu || null,
     signal: drive.signal || null,
   };

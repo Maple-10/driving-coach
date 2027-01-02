@@ -192,7 +192,8 @@ body.dark { background: #0B1014; color: #F1F4F7; }
 .previews { display: grid; grid-template-columns: 1fr; gap: 10px; }
 .preview { position: relative; border-radius: 16px; overflow: hidden; background: #000; aspect-ratio: 16 / 9; }
 .preview.driver { aspect-ratio: 4 / 3; width: 62%; justify-self: center; }
-.preview video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.preview video, .preview canvas { width: 100%; height: 100%; object-fit: cover; display: block; }
+.preview canvas { object-fit: contain; } /* the whole picture, so the phone can be aimed */
 .preview .label, .tag { position: absolute; top: 10px; left: 10px; background: rgba(20,20,20,.78); color: #fff; padding: 4px 10px; border-radius: 8px; font-size: 14px; font-weight: 600; }
 
 .tag.right { left: auto; right: 10px; top: auto; bottom: 10px; }

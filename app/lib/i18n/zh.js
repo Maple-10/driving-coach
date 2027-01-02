@@ -576,4 +576,9 @@ export default {
   "Fog": "雾",
   "Thunderstorm": "雷暴",
   "Weather data source: Environment and Climate Change Canada": "天气数据来源：加拿大环境与气候变化部 (Environment and Climate Change Canada)",
+  "Turn the phone sideways so the cameras see more of the road.": "请把手机横过来，让摄像头看到更多路面。",
+  "Your phone is low on space. Free up about 2 GB before a long drive.": "手机空间不足。长途驾驶前请腾出约 2 GB。",
+  "GPS is weak here. It usually gets better outside.": "这里 GPS 信号较弱，到户外通常会好转。",
+  "The drive could not be saved: {msg}": "无法保存这次驾驶：{msg}",
+  "Your last drive was saved.": "您上次的驾驶已保存。",
 };
