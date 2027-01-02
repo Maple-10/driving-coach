@@ -1,11 +1,11 @@
 // Offline support: the app and its models are kept on the phone after the
 // first visit, so it opens instantly and works with no signal.
 // Bump VERSION whenever app files change.
-const VERSION = 'v20';
+const VERSION = 'v21';
 const CORE = [
   './', './index.html', './styles.css', './main.js', './config.js', './manifest.webmanifest',
   './lib/analysis.js', './lib/coach.js', './lib/store.js', './lib/drives.js', './lib/cloud.js',
-  './lib/engine.js', './lib/recorder.js', './lib/motion.js', './lib/brand.js', './lib/leaves.js', './lib/practice.js', './lib/shouldertest.js', './lib/i18n.js',
+  './lib/engine.js', './lib/recorder.js', './lib/motion.js', './lib/brand.js', './lib/leaves.js', './lib/livebg.js', './lib/citybar.js', './media/welcome.jpg', './lib/practice.js', './lib/shouldertest.js', './lib/i18n.js',
   './lib/i18n/fr.js', './lib/i18n/pa.js', './lib/i18n/zh.js', './lib/i18n/ar.js', './lib/i18n/es.js',
   './lib/native.js', './lib/install.js', './lib/version.js', './lib/tester.js', './lib/errors.js', './lib/frames.js', './lib/capture/route.js',
   './lib/capture/events.js', './lib/capture/fuse.js', './lib/capture/glance.js', './lib/capture/gps.js', './lib/capture/headpose.js',
@@ -40,6 +40,9 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  // Video is asked for in pieces, which a saved copy can't answer (iPhones then
+  // refuse to play it). Let it go straight to the network; offline shows the still.
+  if (url.pathname.endsWith('.mp4')) return;
   // Pages: try the network first so updates show up, fall back to the copy.
   // The app itself is cached as './'; other pages (privacy, terms, safety) under
   // their own address, so opening one never replaces the app's saved copy.

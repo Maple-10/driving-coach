@@ -6,7 +6,9 @@ import { buildReport, readiness, readinessLine, applyFeedback } from './lib/coac
 import { transition, setDirection, wireTilt, wirePresses, slab, haptic } from './lib/motion.js';
 import { brandHTML, brandHeroHTML, dialSVG, startSweeps, wakeDial, followDial } from './lib/brand.js';
 import { startLeaves } from './lib/leaves.js';
-import { t, setLang, pickLang, LANGS, lang } from './lib/i18n.js';
+import { createLiveBg } from './lib/livebg.js';
+import { CITIES, startCity, runCityBar } from './lib/citybar.js';
+import { t, setLang, pickLang, LANGS, lang, locale } from './lib/i18n.js';
 import { isNativeApp } from './lib/native.js';
 import { device, isInstalled, latestAndroid, installedBuild, APK_URL } from './lib/install.js';
 import { APP_VERSION } from './lib/version.js';
@@ -19,6 +21,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 // --- icons ----------------------------------------------------------------------
 const I = {
+  sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.5 1.5M17.2 17.2l1.5 1.5M5.3 18.7l1.5-1.5M17.2 6.8l1.5-1.5"/></svg>',
+  moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 14.2A8.3 8.3 0 0 1 9.8 4a8.3 8.3 0 1 0 10.2 10.2z"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
   chev: '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>',
   play: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M7 4.5v15l12.5-7.5z"/></svg>',
@@ -86,6 +90,7 @@ const reportError = createReporter((note) => cloud.pushError(note),
   () => cloud.cloudEnabled && !!cloud.user());
 
 let leaves = null; // the falling-leaves background
+let liveBg = null; // the person driving, behind the welcome and sign-in screens
 const go = (hash) => { location.hash = hash; };
 // The screen being opened right now. A screen that finishes loading after the
 // person has already moved on must not cover the newer screen (render() stops it).
@@ -98,7 +103,7 @@ let quiet = null; // the hash of the screen being redrawn quietly
 let movedInApp = false;
 // Builds the next screen off to the side, then swaps it in with a smooth
 // transition. Returns the new screen so callers can wire it up right away.
-function render(html, { dark = false } = {}) {
+function render(html, { dark = false, live = false } = {}) {
   if (routeHash !== null && routeHash !== location.hash) throw STALE;
   const calm = quiet === location.hash;
   const next = document.createElement('div');
@@ -109,6 +114,8 @@ function render(html, { dark = false } = {}) {
     $app.className = dark ? 'dark-screen' : '';
     $app.replaceChildren(next);
     leaves?.[dark ? 'pause' : 'resume']();
+    document.body.classList.toggle('live', live);
+    liveBg?.[live ? 'show' : 'hide']();
     if (!calm) window.scrollTo(0, 0);
   };
   if (calm) { const y = scrollY; swap(); scrollTo(0, y); }
@@ -139,7 +146,40 @@ async function applyTheme() {
   currentTheme = theme;
   if (theme === 'auto') document.documentElement.removeAttribute('data-theme');
   else document.documentElement.setAttribute('data-theme', theme);
+  // The browser's own bar follows the page colour.
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isLight() ? '#F4F2EE' : '#0E1A2B');
   return theme;
+}
+const isLight = () => currentTheme === 'light' || (currentTheme === 'auto' && matchMedia('(prefers-color-scheme: light)').matches);
+
+// The sun/moon switch on the welcome and sign-in screens. It changes the look in
+// place, without redrawing, so nothing typed or ticked is lost and the video keeps
+// playing. The same choice shows in Settings.
+const WX = (() => {
+  const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const cloud = '<path d="M7 15.5a3.8 3.8 0 0 1 .3-7.6 5.2 5.2 0 0 1 10 1.2 3.3 3.3 0 0 1-.3 6.4z"/>';
+  return { clear: I.sun, night: I.moon, cloudy: svg('<path d="M7 18.5a4 4 0 0 1 .3-8 5.5 5.5 0 0 1 10.5 1.3 3.4 3.4 0 0 1-.3 6.7z"/>'),
+    partly: svg('<path d="M8.5 4.2V2.8M4.2 8.5H2.8M5.5 5.5l-1-1M12 5l.8-.8"/><path d="M6.2 10.6a3.3 3.3 0 0 1 5.5-3.3"/><path d="M9 19.5a3.6 3.6 0 0 1 .3-7.2 4.9 4.9 0 0 1 9.3 1.2 3 3 0 0 1-.3 6z"/>'),
+    rain: svg(`${cloud}<path d="M8.5 18.5l-.8 2M12.5 18.5l-.8 2M16.5 18.5l-.8 2"/>`), snow: svg(`${cloud}<path d="M8 19.5h.01M12 19h.01M16 19.5h.01M10 21.8h.01M14 21.8h.01"/>`),
+    ice: svg(`${cloud}<path d="M9 18.5l-.8 2M15.5 18.5l-.8 2M12 20.2h.01"/>`), fog: svg('<path d="M4 9h13M7 13h13M4 17h12"/>'), storm: svg(`${cloud}<path d="M12.8 13.5l-2.3 4h3l-2.2 4"/>`) };
+})();
+const wxNames = () => ({ clear: t('Clear'), night: t('Clear'), cloudy: t('Cloudy'), partly: t('Partly cloudy'), rain: t('Rain'), snow: t('Snow'), ice: t('Freezing rain or sleet'), fog: t('Fog'), storm: t('Thunderstorm') });
+// City, its time and its weather (lib/citybar.js). The whole line is one picker.
+const cityBar = (city) => `<label class="city-bar">
+  <span class="cb-name">${esc(city.name)}</span><svg class="cb-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+  <span class="cb-time"></span><span class="cb-weather" hidden></span>
+  <select aria-label="${esc(t('City'))}">${CITIES.map((c) => `<option value="${c.id}" ${c === city ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+</label>`;
+const themeSwitch = () => `<div class="theme-switch" role="group">
+  ${[['light', I.sun, t('Light')], ['dark', I.moon, t('Midnight')]].map(([k, icon, name]) => `<button type="button" data-look="${k}" aria-label="${esc(name)}" title="${esc(name)}" aria-pressed="${(k === 'light') === isLight()}">${icon}</button>`).join('')}
+</div>`;
+function wireThemeSwitch(root) {
+  const btns = [...root.querySelectorAll('[data-look]')];
+  for (const b of btns) b.onclick = async () => {
+    await local.set('theme', b.dataset.look);
+    await applyTheme();
+    for (const x of btns) x.setAttribute('aria-pressed', String(x === b));
+  };
 }
 
 // --- legal pages (privacy.html, terms.html, safety.html) ---------------------------
@@ -177,9 +217,11 @@ function wireLangSelect(root, redraw) {
 const screens = {};
 
 screens.welcome = async () => {
+  const city = startCity(await local.get('city'), Intl.DateTimeFormat().resolvedOptions().timeZone);
   const root = render(`
-    <div class="top top-end">${langSelect('compact')}</div>
+    <div class="top">${themeSwitch()}${langSelect('compact')}</div>
     ${brandHeroHTML()}
+    ${cityBar(city)}
     <div class="stack" style="gap:10px;margin-top:4px">
       <h1>${t('Pass your G2 with fewer surprises.')}</h1>
       <p class="muted">${t('Your phone watches the road and you, then shows the few things that matter most for the Ontario road test.')}</p>
@@ -199,8 +241,11 @@ screens.welcome = async () => {
     <a class="ghost center" href="#/sample">${t('See a sample drive')}</a>
     ${agreeLine()}
     ${notOfficialLine()}
-  `);
+    <p class="muted small center"><a href="https://weather.gc.ca/" target="_blank" rel="noopener">${t('Weather data source: Environment and Climate Change Canada')}</a></p>
+  `, { live: true });
+  onLeave(runCityBar(root.querySelector('.city-bar'), { city, locale: locale(), icons: WX, names: wxNames(), onPick: (id) => local.set('city', id) }));
   startSweeps(root);
+  wireThemeSwitch(root);
   wireLangSelect(root, () => { leave(); screens.welcome(); });
   const agree = root.querySelector('#agree'), btn = root.querySelector('#go');
   agree.onchange = () => { btn.disabled = !agree.checked; };
@@ -215,6 +260,7 @@ screens.signin = async () => {
   let mode = 'in';
   const draw = (err = '') => {
     const root = render(`
+      <div class="top">${themeSwitch()}</div>
       ${brandHeroHTML({ dial: 100, word: 32 })}
       <div class="stack" style="gap:8px">
         <h1>${mode === 'in' ? t('Sign in') : t('Create your account')}</h1>
@@ -238,8 +284,9 @@ screens.signin = async () => {
         ${mode === 'in' ? `<button class="ghost" id="forgot">${t('Forgot password')}</button>` : ''}
       </div>
       ${agreeLine()}
-    `);
+    `, { live: true });
     startSweeps(root);
+    wireThemeSwitch(root);
     if (root.querySelector('#google')) root.querySelector('#google').onclick = async () => {
       try { await cloud.signInGoogle(); } catch (e) { draw(t(cloud.friendlyAuthError(e))); }
     };
@@ -1413,6 +1460,8 @@ async function boot() {
   watchErrors((err, where) => { if (err !== STALE) reportError(err, where); });
   await applyTheme();
   try { await setLang(pickLang(await local.get('lang'), navigator.languages || [navigator.language])); } catch (e) { console.error('Language failed to load', e); }
+  const bg = document.getElementById('live-bg');
+  if (bg) liveBg = createLiveBg(bg);
   const canvas = document.getElementById('leaves');
   if (canvas) leaves = startLeaves(canvas);
   if (cloud.cloudEnabled) {
