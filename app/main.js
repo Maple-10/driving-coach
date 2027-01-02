@@ -3,7 +3,7 @@ import { local, newId, askPersistentStorage } from './lib/store.js';
 import * as cloud from './lib/cloud.js';
 import { saveDrive, listDrives, getDrive, deleteDrive, syncPending, forgetSynced } from './lib/drives.js';
 import { buildReport, readiness, readinessLine, applyFeedback } from './lib/coach.js';
-import { transition, setDirection, wireTilt, wirePresses, slab, haptic } from './lib/motion.js';
+import { transition, dropPending, setDirection, wireTilt, wirePresses, slab, haptic } from './lib/motion.js';
 import { brandHTML, brandHeroHTML, dialSVG, startSweeps, wakeDial, followDial } from './lib/brand.js';
 import { startLeaves } from './lib/leaves.js';
 import { createLiveBg } from './lib/livebg.js';
@@ -119,7 +119,7 @@ function render(html, { dark = false, live = false } = {}) {
     liveBg?.[live ? 'show' : 'hide']();
     if (!calm) window.scrollTo(0, 0);
   };
-  if (calm) { const y = scrollY; swap(); scrollTo(0, y); }
+  if (calm) { const y = scrollY; dropPending(); swap(); scrollTo(0, y); }
   else if (!$app.firstChild || !transition(swap)) { next.classList.add('enter'); swap(); }
   onLeave(wireTilt(next));
   return next;
