@@ -20,6 +20,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 // --- icons ----------------------------------------------------------------------
 const I = {
+  sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.5 1.5M17.2 17.2l1.5 1.5M5.3 18.7l1.5-1.5M17.2 6.8l1.5-1.5"/></svg>',
+  moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 14.2A8.3 8.3 0 0 1 9.8 4a8.3 8.3 0 1 0 10.2 10.2z"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
   chev: '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>',
   play: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M7 4.5v15l12.5-7.5z"/></svg>',
@@ -143,7 +145,25 @@ async function applyTheme() {
   currentTheme = theme;
   if (theme === 'auto') document.documentElement.removeAttribute('data-theme');
   else document.documentElement.setAttribute('data-theme', theme);
+  // The browser's own bar follows the page colour.
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isLight() ? '#F4F2EE' : '#0E1A2B');
   return theme;
+}
+const isLight = () => currentTheme === 'light' || (currentTheme === 'auto' && matchMedia('(prefers-color-scheme: light)').matches);
+
+// The sun/moon switch on the welcome and sign-in screens. It changes the look in
+// place, without redrawing, so nothing typed or ticked is lost and the video keeps
+// playing. The same choice shows in Settings.
+const themeSwitch = () => `<div class="theme-switch" role="group">
+  ${[['light', I.sun, t('Light')], ['dark', I.moon, t('Midnight')]].map(([k, icon, name]) => `<button type="button" data-look="${k}" aria-label="${esc(name)}" title="${esc(name)}" aria-pressed="${(k === 'light') === isLight()}">${icon}</button>`).join('')}
+</div>`;
+function wireThemeSwitch(root) {
+  const btns = [...root.querySelectorAll('[data-look]')];
+  for (const b of btns) b.onclick = async () => {
+    await local.set('theme', b.dataset.look);
+    await applyTheme();
+    for (const x of btns) x.setAttribute('aria-pressed', String(x === b));
+  };
 }
 
 // --- legal pages (privacy.html, terms.html, safety.html) ---------------------------
@@ -182,7 +202,7 @@ const screens = {};
 
 screens.welcome = async () => {
   const root = render(`
-    <div class="top top-end">${langSelect('compact')}</div>
+    <div class="top">${themeSwitch()}${langSelect('compact')}</div>
     ${brandHeroHTML()}
     <div class="stack" style="gap:10px;margin-top:4px">
       <h1>${t('Pass your G2 with fewer surprises.')}</h1>
@@ -205,6 +225,7 @@ screens.welcome = async () => {
     ${notOfficialLine()}
   `, { live: true });
   startSweeps(root);
+  wireThemeSwitch(root);
   wireLangSelect(root, () => { leave(); screens.welcome(); });
   const agree = root.querySelector('#agree'), btn = root.querySelector('#go');
   agree.onchange = () => { btn.disabled = !agree.checked; };
@@ -219,6 +240,7 @@ screens.signin = async () => {
   let mode = 'in';
   const draw = (err = '') => {
     const root = render(`
+      <div class="top">${themeSwitch()}</div>
       ${brandHeroHTML({ dial: 100, word: 32 })}
       <div class="stack" style="gap:8px">
         <h1>${mode === 'in' ? t('Sign in') : t('Create your account')}</h1>
@@ -244,6 +266,7 @@ screens.signin = async () => {
       ${agreeLine()}
     `, { live: true });
     startSweeps(root);
+    wireThemeSwitch(root);
     if (root.querySelector('#google')) root.querySelector('#google').onclick = async () => {
       try { await cloud.signInGoogle(); } catch (e) { draw(t(cloud.friendlyAuthError(e))); }
     };
