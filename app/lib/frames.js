@@ -36,7 +36,7 @@ export const FRAMES = {
 export function seek(video, t, waitMs = FRAMES.seekWaitMs, o = FRAMES) {
   return new Promise((resolve) => {
     if (Math.abs(video.currentTime - t) < 0.001 && video.readyState >= 2) return resolve(true);
-    const canTell = typeof video.requestVideoFrameCallback === 'function' && !(video.noFrameNews >= 5);
+    const canTell = typeof video.requestVideoFrameCallback === 'function' && (video.frameNews || !(video.noFrameNews >= 5));
     let arrived = false, drawn = !canTell, over = false, drawTimer = null, ask = null;
     const end = (ok) => {
       if (over) return;
@@ -48,7 +48,7 @@ export function seek(video, t, waitMs = FRAMES.seekWaitMs, o = FRAMES) {
     const onFrame = (_now, meta) => {
       if (over) return;
       // news about an older picture can still be on its way: only the right one counts
-      if (Math.abs(meta.mediaTime - t) < 0.1) { drawn = true; video.noFrameNews = 0; }
+      if (Math.abs(meta.mediaTime - t) < 0.1) { drawn = true; video.noFrameNews = 0; if (o.sure) video.frameNews = true; }
       if (arrived && drawn) end(true);
       else if (!drawn) ask = video.requestVideoFrameCallback(onFrame);
     };
@@ -96,7 +96,8 @@ export class FrameStepper {
   // frame every second: jumps are quick there and always land on the right picture,
   // while playing forward can pause late on a busy or hot phone.
   constructor(video, o = FRAMES, { exact = false } = {}) {
-    this.v = video; this.o = o;
+    // recorded at 24 pictures a second, so every moment has a new picture: wait longer for it
+    this.v = video; this.o = exact ? { ...o, sure: true, drawWaitMs: o.drawWaitMs * 4 } : o;
     this.mode = 'seek'; this.seekMs = []; this.reopened = 0; this.moved = false;
     this.canPlay = !exact && typeof video.requestVideoFrameCallback === 'function';
   }

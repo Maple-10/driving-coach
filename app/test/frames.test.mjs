@@ -70,7 +70,18 @@ test('late news about an older picture does not end the wait', async () => {
 test('drives from the phone app are only ever jumped through', async () => {
   const v = fakeVideo({ dead: false });
   v.requestVideoFrameCallback = () => 1;
-  const s = new FrameStepper(v, { ...quick, slowSeekMs: 0 }, { exact: true });
+  const s = new FrameStepper(v, { ...quick, firstWaitMs: 200, seekWaitMs: 200, slowSeekMs: 0 }, { exact: true });
   for (let t = 1; t < 12; t++) await s.to(t);
   assert.equal(s.mode, 'seek');
+});
+
+test('a slow spell does not stop phone-app drives from waiting for the right picture', async () => {
+  const v = fakeVideo({ dead: false });
+  let quiet = false, right = null;
+  v.requestVideoFrameCallback = (f) => { if (!quiet) setTimeout(() => { right = v.currentTime; f(0, { mediaTime: right }); }, 8); };
+  const s = new FrameStepper(v, { ...quick, firstWaitMs: 200, seekWaitMs: 200 }, { exact: true });
+  await s.to(1);
+  quiet = true; for (let t = 2; t < 9; t++) await s.to(t);
+  quiet = false; await s.to(20);
+  assert.equal(right, 20);
 });
