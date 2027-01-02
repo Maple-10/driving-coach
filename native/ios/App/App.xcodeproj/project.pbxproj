@@ -8,10 +8,10 @@
 
 /* Begin PBXBuildFile section */
 		D1A1CA0000000000000000B2 /* MainViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A1CA0000000000000000A2 /* MainViewController.swift */; };
-		D1A1CA0000000000000000B3 /* DriveWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A1CA0000000000000000A3 /* DriveWriter.swift */; };
-		D1A1CA0000000000000000B4 /* DriveLocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A1CA0000000000000000A4 /* DriveLocation.swift */; };
-		D1A1CA0000000000000000B5 /* DriveFileHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A1CA0000000000000000A5 /* DriveFileHandler.swift */; };
-		D1A1CA0000000000000000B6 /* SelfTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A1CA0000000000000000A6 /* SelfTest.swift */; };
+		D1A1CA0000000000000001B3 /* DriveWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A1CA0000000000000001A3 /* DriveWriter.swift */; };
+		D1A1CA0000000000000001B4 /* DriveLocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A1CA0000000000000001A4 /* DriveLocation.swift */; };
+		D1A1CA0000000000000001B5 /* DriveFileHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A1CA0000000000000001A5 /* DriveFileHandler.swift */; };
+		D1A1CA0000000000000001B6 /* SelfTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A1CA0000000000000001A6 /* SelfTest.swift */; };
 		D1A1CA0000000000000000B1 /* DualCameraPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A1CA0000000000000000A1 /* DualCameraPlugin.swift */; };
 		D1A1CA0000000000000000B3 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = D1A1CA0000000000000000A3 /* PrivacyInfo.xcprivacy */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
@@ -26,10 +26,10 @@
 
 /* Begin PBXFileReference section */
 		D1A1CA0000000000000000A2 /* MainViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainViewController.swift; sourceTree = "<group>"; };
-		D1A1CA0000000000000000A3 /* DriveWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveWriter.swift; sourceTree = "<group>"; };
-		D1A1CA0000000000000000A4 /* DriveLocation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveLocation.swift; sourceTree = "<group>"; };
-		D1A1CA0000000000000000A5 /* DriveFileHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveFileHandler.swift; sourceTree = "<group>"; };
-		D1A1CA0000000000000000A6 /* SelfTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelfTest.swift; sourceTree = "<group>"; };
+		D1A1CA0000000000000001A3 /* DriveWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveWriter.swift; sourceTree = "<group>"; };
+		D1A1CA0000000000000001A4 /* DriveLocation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveLocation.swift; sourceTree = "<group>"; };
+		D1A1CA0000000000000001A5 /* DriveFileHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveFileHandler.swift; sourceTree = "<group>"; };
+		D1A1CA0000000000000001A6 /* SelfTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelfTest.swift; sourceTree = "<group>"; };
 		D1A1CA0000000000000000A1 /* DualCameraPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DualCameraPlugin.swift; sourceTree = "<group>"; };
 		D1A1CA0000000000000000A3 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
@@ -79,10 +79,10 @@
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				D1A1CA0000000000000000A2 /* MainViewController.swift */,
-				D1A1CA0000000000000000A3 /* DriveWriter.swift */,
-				D1A1CA0000000000000000A4 /* DriveLocation.swift */,
-				D1A1CA0000000000000000A5 /* DriveFileHandler.swift */,
-				D1A1CA0000000000000000A6 /* SelfTest.swift */,
+				D1A1CA0000000000000001A3 /* DriveWriter.swift */,
+				D1A1CA0000000000000001A4 /* DriveLocation.swift */,
+				D1A1CA0000000000000001A5 /* DriveFileHandler.swift */,
+				D1A1CA0000000000000001A6 /* SelfTest.swift */,
 				D1A1CA0000000000000000A1 /* DualCameraPlugin.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
@@ -179,10 +179,10 @@
 			files = (
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				D1A1CA0000000000000000B2 /* MainViewController.swift in Sources */,
-				D1A1CA0000000000000000B3 /* DriveWriter.swift in Sources */,
-				D1A1CA0000000000000000B4 /* DriveLocation.swift in Sources */,
-				D1A1CA0000000000000000B5 /* DriveFileHandler.swift in Sources */,
-				D1A1CA0000000000000000B6 /* SelfTest.swift in Sources */,
+				D1A1CA0000000000000001B3 /* DriveWriter.swift in Sources */,
+				D1A1CA0000000000000001B4 /* DriveLocation.swift in Sources */,
+				D1A1CA0000000000000001B5 /* DriveFileHandler.swift in Sources */,
+				D1A1CA0000000000000001B6 /* SelfTest.swift in Sources */,
 				D1A1CA0000000000000000B1 /* DualCameraPlugin.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
