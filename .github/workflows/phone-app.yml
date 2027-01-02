@@ -43,7 +43,7 @@ jobs:
           retention-days: 30
 
   ios:
-    runs-on: macos-26   # Capacitor 8 needs Xcode 26
+    runs-on: macos-26-intel   # Capacitor 8 needs Xcode 26; GitHub is often short of the Apple-silicon ones
     timeout-minutes: 40
     defaults:
       run:
