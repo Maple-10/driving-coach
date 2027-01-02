@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shouldPlay, FRAMES, FrameStepper } from '../lib/frames.js';
+import { shouldPlay, FRAMES, FrameStepper, seek } from '../lib/frames.js';
 
 test('switches to playing forward only when jumps are clearly slow', () => {
   assert.equal(shouldPlay([10, 12, 9]), false, 'too few jumps to tell');
@@ -21,7 +21,7 @@ function fakeVideo({ dead, revives }) {
     pause() {}, load() { this.loads++; this._t = 0; if (revives) this.dead = false; },
   };
 }
-const quick = { ...FRAMES, seekWaitMs: 20 };
+const quick = { ...FRAMES, seekWaitMs: 20, firstWaitMs: 20, drawWaitMs: 5 };
 
 test('a video whose player died is opened again and carries on', async () => {
   const v = fakeVideo({ dead: true, revives: true }), s = new FrameStepper(v, quick);
@@ -35,4 +35,23 @@ test('a video whose player died is opened again and carries on', async () => {
 test('a video that stays dead ends with an error, not a hang', async () => {
   const s = new FrameStepper(fakeVideo({ dead: true, revives: false }), quick);
   await assert.rejects(async () => { for (let t = 1; t < 20; t++) await s.to(t); }, /stopped loading/);
+});
+
+test('a jump waits until the new picture is the one being shown', async () => {
+  const v = fakeVideo({ dead: false });
+  let shown = 0; const asks = [];
+  v.requestVideoFrameCallback = (f) => asks.push(f);
+  const p = seek(v, 50, 200, { ...quick, drawWaitMs: 150 }).then(() => { assert.equal(shown, 50); });
+  setTimeout(() => { shown = 50; asks.splice(0).forEach((f) => f(0, { mediaTime: 49.98 })); }, 30);   // 'seeked' fired long before
+  await p;
+});
+
+test('a browser that never says which picture is up is not waited for every time', async () => {
+  const v = fakeVideo({ dead: false });
+  v.requestVideoFrameCallback = () => 1;
+  for (let t = 1; t <= 5; t++) assert.equal(await seek(v, t, 200, quick), true);
+  assert.equal(v.noFrameNews, 5);
+  const t0 = performance.now();
+  await seek(v, 6, 200, { ...quick, drawWaitMs: 1000 });
+  assert.ok(performance.now() - t0 < 500);
 });

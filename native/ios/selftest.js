@@ -36,12 +36,14 @@ export async function run(part, short, crash) {
         const px = x.getImageData(0, 20, 320, 1).data;
         let bar = 0; while (bar < 320 && px[bar * 4] > 130) bar++;
         const err = Math.abs((bar / 320) * 20 - (t % 20));
-        worst = Math.max(worst, Math.min(err, 20 - err));
+        const off = Math.min(err, 20 - err);
+        if (off > 0.3) log.push(`${t}s was ${off.toFixed(2)} s off, currentTime ${v.currentTime.toFixed(2)}`);
+        worst = Math.max(worst, off);
       }
       } catch (e) { return { worst: 99, error: e.message, state: state(), log }; } finally {
         if (!keep) { v.removeAttribute('src'); v.load(); }
       }
-      return { dur: +dur.toFixed(2), worst: +worst.toFixed(3), msPerStep: Math.round((performance.now() - t0) / times.length), mode: step.mode, reopened: step.reopened, log };
+      return { dur: +dur.toFixed(2), worst: +worst.toFixed(3), msPerStep: Math.round((performance.now() - t0) / times.length), mode: step.mode, reopened: step.reopened, noNews: v.noFrameNews || 0, log };
     };
     const jumps = [1, 50, 35, 12.5, 7, 55, 30, 48.25];
     const steady = Array.from({ length: 60 }, (_, i) => 20 + i * 0.25);
@@ -52,6 +54,7 @@ export async function run(part, short, crash) {
     await stage('steady', () => check(part.road, steady, { keep: true }));
     await stage('driver', () => check(part.driver, jumps));          // with two other videos still open
     await stage('driverPrimed', () => check(part.driver, jumps, { prime: true }));
+    await stage('driverSteady', () => check(part.driver, steady, { prime: true }));
     await stage('crash', () => check(crash.road, [1, crash.duration / 2, crash.duration - 2]));
     at('signal');
     const sig = await signalFromVideoFile(await (await fetch(fileUrl(part.audio))).blob());
@@ -70,7 +73,7 @@ export async function run(part, short, crash) {
     out.watchMs = Math.round(performance.now() - t1);
     out.watched = { road: r.road.length, driver: r.driver.length, sec: r.durationSec };
     const near = (o) => o.worst < 0.3;
-    out.ok = near(out.road) && near(out.steady) && near(out.driver) && near(out.driverFirst) && near(out.driverPrimed) && near(out.crash) && r.road.length > 100 && r.driver.length > 200 && fixes > 0;
+    out.ok = near(out.road) && near(out.steady) && near(out.driver) && near(out.driverFirst) && near(out.driverPrimed) && near(out.driverSteady) && near(out.crash) && r.road.length > 100 && r.driver.length > 200 && fixes > 0;
   } catch (e) { out.error = `${e.message} ${e.stack || ''}`; }
   return JSON.stringify(out);
 }

@@ -90,7 +90,8 @@ jobs:
           for i in $(seq 1 110); do sleep 5; grep -q "SELFTEST DONE" "$log" && break; done
           say "check over"
           # the result first, readable on the run's summary without the log
-          lines=$( (grep SELFTEST "$log" || tail -25 "$log") | sed 's/.*SELFTEST //' | cut -c1-1200 | tail -18 | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          grep SELFTEST "$log" || true
+          lines=$( (grep SELFTEST "$log" || tail -25 "$log") | sed 's/.*SELFTEST //' | cut -c1-1200 | tail -5 | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
           echo "::notice title=iPhone simulator::$lines"
           grep -E "FILES" "$log" | tail -150 || true
           lim 20 xcrun simctl io "$id" screenshot "$RUNNER_TEMP/sim.png" || true

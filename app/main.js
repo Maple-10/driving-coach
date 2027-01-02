@@ -797,7 +797,8 @@ screens.replay = async (id, which) => {
   `);
   wireCommon(root);
   wireAsk(root, drive, ev.id);
-  const { openVideo, seek } = await import('./lib/engine.js');
+  const { openVideo } = await import('./lib/engine.js');
+  const { seekSure } = await import('./lib/frames.js');
   const rv = root.querySelector('#rv'), dv = root.querySelector('#dv');
   await openVideo(rv, videos.road);
   if (dv) await openVideo(dv, videos.driver);
@@ -824,14 +825,14 @@ screens.replay = async (id, which) => {
   const stop = () => { playing = false; rv.pause(); dv?.pause(); cancelAnimationFrame(raf); playBtn.innerHTML = I.play; playBtn.setAttribute('aria-label', t('Play')); };
   const play = async () => {
     if (rv.currentTime >= to - 0.05 || rv.currentTime < from) {
-      await Promise.all([seek(rv, from), dv ? seek(dv, Math.max(0, from - offset)) : null]);
+      await Promise.all([seekSure(rv, from), dv ? seekSure(dv, Math.max(0, from - offset)) : null]);
     }
     playing = true; playBtn.innerHTML = I.pause; playBtn.setAttribute('aria-label', t('Pause'));
     await Promise.all([rv.play(), dv?.play()]).catch(() => {});
     raf = requestAnimationFrame(update);
   };
   playBtn.onclick = () => (playing ? stop() : play());
-  await Promise.all([seek(rv, from), dv ? seek(dv, Math.max(0, from - offset)) : null]);
+  await Promise.all([seekSure(rv, from), dv ? seekSure(dv, Math.max(0, from - offset)) : null]);
   update();
   onLeave(() => { stop(); URL.revokeObjectURL(rv.src); if (dv) URL.revokeObjectURL(dv.src); });
   play();
