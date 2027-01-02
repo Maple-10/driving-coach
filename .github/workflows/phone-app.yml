@@ -67,7 +67,7 @@ jobs:
       # The simulator has no cameras, so a made-up drive goes through the real
       # recorder, file, video and GPS code (native/ios/App/App/SelfTest.swift).
       - name: Check a made-up drive in the iPhone simulator
-        timeout-minutes: 14
+        timeout-minutes: 20
         working-directory: native/ios/App
         run: |
           cp ../selftest.js App/public/lib/selftest.js
@@ -87,11 +87,12 @@ jobs:
           lim 30 xcrun simctl location "$id" start --speed=14 43.2557,-79.8711 43.2400,-79.7600 || say "location stuck"
           say "simulator ready"
           SIMCTL_CHILD_DRYV_SELFTEST=1 xcrun simctl launch --console-pty "$id" ca.dryv.app > "$log" 2>&1 &
-          for i in $(seq 1 84); do sleep 5; grep -q "SELFTEST DONE" "$log" && break; done
+          for i in $(seq 1 110); do sleep 5; grep -q "SELFTEST DONE" "$log" && break; done
           say "check over"
           # the result first, readable on the run's summary without the log
-          lines=$( (grep SELFTEST "$log" || tail -25 "$log") | sed 's/.*SELFTEST //' | cut -c1-1200 | tail -25 | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          lines=$( (grep SELFTEST "$log" || tail -25 "$log") | sed 's/.*SELFTEST //' | cut -c1-1200 | tail -18 | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
           echo "::notice title=iPhone simulator::$lines"
+          grep -E "FILES" "$log" | tail -150 || true
           lim 20 xcrun simctl io "$id" screenshot "$RUNNER_TEMP/sim.png" || true
           # close the simulator, or the job hangs at the end waiting for it
           lim 30 xcrun simctl shutdown "$id" || true

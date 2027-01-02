@@ -8,7 +8,15 @@ import UIKit
 import WebKit
 
 enum SelfTest {
-    static func say(_ s: String) { NSLog("SELFTEST %@", s) }
+    static func say(_ s: String) {   // NSLog cuts long lines, so send them in pieces
+        var rest = Substring(s)
+        repeat { NSLog("SELFTEST %@", String(rest.prefix(800))); rest = rest.dropFirst(800) } while !rest.isEmpty
+    }
+
+    // what the video player asks for; "FILES" so it stays out of the short result
+    static func note(_ s: String) {
+        if ProcessInfo.processInfo.environment["DRYV_SELFTEST"] == "1" { NSLog("FILES %@", s) }
+    }
 
     static func runIfAsked(_ webView: WKWebView?) {
         guard ProcessInfo.processInfo.environment["DRYV_SELFTEST"] == "1", let web = webView else { return }

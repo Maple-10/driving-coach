@@ -44,6 +44,9 @@ final class DriveFileHandler: NSObject, WKURLSchemeHandler {
         guard let response = HTTPURLResponse(url: url, statusCode: 206, httpVersion: "HTTP/1.1", headerFields: headers) else {
             return inner.webView(webView, start: task)
         }
+        #if DEBUG
+        SelfTest.note("open \(file.lastPathComponent) \(from)-\(to) of \(size)")
+        #endif
         active[ObjectIdentifier(task)] = handle
         task.didReceive(response)
         send(task, handle, at: from, to: to, sent: 0)

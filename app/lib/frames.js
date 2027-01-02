@@ -22,7 +22,7 @@ export const FRAMES = {
   maxAheadSec: 3,    // further than this ahead: jump instead
   frameWaitMs: 4000, // give up waiting for a frame after this long
   seekWaitMs: 8000,  // a jump that takes longer than this is stuck
-  maxStuck: 4,       // this many stuck jumps in a row: stop with an error instead of hanging
+  maxStuck: 3,       // this many stuck moments in a row, even after reopening: stop with an error instead of hanging
 };
 
 // Resolves true when the video is there, false if it never arrived.
@@ -37,6 +37,19 @@ export function seek(video, t, waitMs = FRAMES.seekWaitMs) {
   });
 }
 
+// Open the same video again. iOS can drop a video's player (memory, a phone
+// call, the app in the background), and then no jump ever finishes until this.
+export async function reopen(video, waitMs = FRAMES.seekWaitMs) {
+  const until = performance.now() + waitMs;
+  video.pause();
+  video.load();
+  while (performance.now() < until) {
+    if (video.readyState >= 1 && Number.isFinite(video.duration) && video.duration > 0) return true;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  return false;
+}
+
 const median = (a) => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
 
 // Pure decision, tested in Node: should we switch to playing forward?
@@ -47,7 +60,7 @@ export function shouldPlay(seekTimesMs, o = FRAMES) {
 export class FrameStepper {
   constructor(video, o = FRAMES) {
     this.v = video; this.o = o;
-    this.mode = 'seek'; this.seekMs = []; this.stuck = 0;
+    this.mode = 'seek'; this.seekMs = []; this.stuck = 0; this.reopened = 0;
     this.canPlay = typeof video.requestVideoFrameCallback === 'function';
   }
 
@@ -59,7 +72,10 @@ export class FrameStepper {
       this.mode = 'seek'; this.canPlay = false; // playing didn't work here: jump from now on
     }
     const t0 = performance.now();
-    if (await seek(v, t)) this.stuck = 0;
+    const wait = this.o.seekWaitMs;
+    let there = await seek(v, t, wait);
+    if (!there) { this.reopened++; there = await reopen(v, wait) && await seek(v, t, wait); }
+    if (there) this.stuck = 0;
     else if (++this.stuck >= this.o.maxStuck) throw new Error('The video stopped loading');
     if (this.mode === 'seek' && this.canPlay) {
       this.seekMs.push(performance.now() - t0);
