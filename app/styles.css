@@ -344,6 +344,15 @@ main { position: relative; z-index: 1; }
 .theme-switch button[aria-pressed="true"] { background: var(--btn); color: var(--on-btn); }
 .theme-switch svg { width: 20px; height: 20px; }
 body.live .wordmark { filter: drop-shadow(0 0 8px var(--paper)) drop-shadow(0 0 3px var(--paper)); }
+/* City, time and weather, one quiet line under the logo. The picker lies over it. */
+.city-bar { position: relative; align-self: center; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 999px; font-size: 15px; font-weight: 600; white-space: nowrap; color: var(--ink);
+  background: color-mix(in srgb, var(--card) 78%, transparent); border: 1px solid color-mix(in srgb, var(--line) 60%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.cb-chev { width: 14px; height: 14px; margin-inline-start: -4px; color: var(--gold); }
+.cb-time, .cb-weather { font-variant-numeric: tabular-nums; padding-inline-start: 10px; border-inline-start: 1px solid var(--line); }
+.cb-weather { display: inline-flex; align-items: center; gap: 6px; }
+.cb-ico { display: grid; color: var(--gold); } .cb-ico svg { width: 20px; height: 20px; }
+.city-bar select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.city-bar:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
 body.live .card { background: color-mix(in srgb, var(--card) 84%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
 body.live .muted { color: color-mix(in srgb, var(--muted) 55%, var(--ink)); }
 

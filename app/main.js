@@ -7,7 +7,8 @@ import { transition, setDirection, wireTilt, wirePresses, slab, haptic } from '.
 import { brandHTML, brandHeroHTML, dialSVG, startSweeps, wakeDial, followDial } from './lib/brand.js';
 import { startLeaves } from './lib/leaves.js';
 import { createLiveBg } from './lib/livebg.js';
-import { t, setLang, pickLang, LANGS, lang } from './lib/i18n.js';
+import { CITIES, startCity, runCityBar } from './lib/citybar.js';
+import { t, setLang, pickLang, LANGS, lang, locale } from './lib/i18n.js';
 import { isNativeApp } from './lib/native.js';
 import { device, isInstalled, latestAndroid, installedBuild, APK_URL } from './lib/install.js';
 import { APP_VERSION } from './lib/version.js';
@@ -154,6 +155,21 @@ const isLight = () => currentTheme === 'light' || (currentTheme === 'auto' && ma
 // The sun/moon switch on the welcome and sign-in screens. It changes the look in
 // place, without redrawing, so nothing typed or ticked is lost and the video keeps
 // playing. The same choice shows in Settings.
+const WX = (() => {
+  const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const cloud = '<path d="M7 15.5a3.8 3.8 0 0 1 .3-7.6 5.2 5.2 0 0 1 10 1.2 3.3 3.3 0 0 1-.3 6.4z"/>';
+  return { clear: I.sun, night: I.moon, cloudy: svg('<path d="M7 18.5a4 4 0 0 1 .3-8 5.5 5.5 0 0 1 10.5 1.3 3.4 3.4 0 0 1-.3 6.7z"/>'),
+    partly: svg('<path d="M8.5 4.2V2.8M4.2 8.5H2.8M5.5 5.5l-1-1M12 5l.8-.8"/><path d="M6.2 10.6a3.3 3.3 0 0 1 5.5-3.3"/><path d="M9 19.5a3.6 3.6 0 0 1 .3-7.2 4.9 4.9 0 0 1 9.3 1.2 3 3 0 0 1-.3 6z"/>'),
+    rain: svg(`${cloud}<path d="M8.5 18.5l-.8 2M12.5 18.5l-.8 2M16.5 18.5l-.8 2"/>`), snow: svg(`${cloud}<path d="M8 19.5h.01M12 19h.01M16 19.5h.01M10 21.8h.01M14 21.8h.01"/>`),
+    ice: svg(`${cloud}<path d="M9 18.5l-.8 2M15.5 18.5l-.8 2M12 20.2h.01"/>`), fog: svg('<path d="M4 9h13M7 13h13M4 17h12"/>'), storm: svg(`${cloud}<path d="M12.8 13.5l-2.3 4h3l-2.2 4"/>`) };
+})();
+const wxNames = () => ({ clear: t('Clear'), night: t('Clear'), cloudy: t('Cloudy'), partly: t('Partly cloudy'), rain: t('Rain'), snow: t('Snow'), ice: t('Freezing rain or sleet'), fog: t('Fog'), storm: t('Thunderstorm') });
+// City, its time and its weather (lib/citybar.js). The whole line is one picker.
+const cityBar = (city) => `<label class="city-bar">
+  <span class="cb-name">${esc(city.name)}</span><svg class="cb-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+  <span class="cb-time"></span><span class="cb-weather" hidden></span>
+  <select aria-label="${esc(t('City'))}">${CITIES.map((c) => `<option value="${c.id}" ${c === city ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+</label>`;
 const themeSwitch = () => `<div class="theme-switch" role="group">
   ${[['light', I.sun, t('Light')], ['dark', I.moon, t('Midnight')]].map(([k, icon, name]) => `<button type="button" data-look="${k}" aria-label="${esc(name)}" title="${esc(name)}" aria-pressed="${(k === 'light') === isLight()}">${icon}</button>`).join('')}
 </div>`;
@@ -201,9 +217,11 @@ function wireLangSelect(root, redraw) {
 const screens = {};
 
 screens.welcome = async () => {
+  const city = startCity(await local.get('city'), Intl.DateTimeFormat().resolvedOptions().timeZone);
   const root = render(`
     <div class="top">${themeSwitch()}${langSelect('compact')}</div>
     ${brandHeroHTML()}
+    ${cityBar(city)}
     <div class="stack" style="gap:10px;margin-top:4px">
       <h1>${t('Pass your G2 with fewer surprises.')}</h1>
       <p class="muted">${t('Your phone watches the road and you, then shows the few things that matter most for the Ontario road test.')}</p>
@@ -223,7 +241,9 @@ screens.welcome = async () => {
     <a class="ghost center" href="#/sample">${t('See a sample drive')}</a>
     ${agreeLine()}
     ${notOfficialLine()}
+    <p class="muted small center"><a href="https://weather.gc.ca/" target="_blank" rel="noopener">${t('Weather data source: Environment and Climate Change Canada')}</a></p>
   `, { live: true });
+  onLeave(runCityBar(root.querySelector('.city-bar'), { city, locale: locale(), icons: WX, names: wxNames(), onPick: (id) => local.set('city', id) }));
   startSweeps(root);
   wireThemeSwitch(root);
   wireLangSelect(root, () => { leave(); screens.welcome(); });
