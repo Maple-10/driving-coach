@@ -25,7 +25,7 @@ export const FRAMES = {
   drawWaitMs: 250,   // after a jump, wait this long for the new picture to be drawable
   firstWaitMs: 3000, // the first jump in a video: iPhones sometimes never finish it, so reopen sooner
   seekWaitMs: 8000,  // a jump that takes longer than this is stuck
-  maxStuck: 3,       // this many stuck moments in a row, even after reopening: stop with an error instead of hanging
+  maxStuck: 3,       // still stuck after opening it again this many times: stop with an error instead of hanging
 };
 
 // Resolves true when the video is there, false if it never arrived.
@@ -47,8 +47,8 @@ export function seek(video, t, waitMs = FRAMES.seekWaitMs, o = FRAMES) {
     };
     const onFrame = (_now, meta) => {
       if (over) return;
-      video.noFrameNews = 0;
-      if (arrived || Math.abs(meta.mediaTime - t) < 0.1) drawn = true;
+      // news about an older picture can still be on its way: only the right one counts
+      if (Math.abs(meta.mediaTime - t) < 0.1) { drawn = true; video.noFrameNews = 0; }
       if (arrived && drawn) end(true);
       else if (!drawn) ask = video.requestVideoFrameCallback(onFrame);
     };
@@ -92,10 +92,13 @@ export function shouldPlay(seekTimesMs, o = FRAMES) {
 }
 
 export class FrameStepper {
-  constructor(video, o = FRAMES) {
+  // exact: only ever jump. For drives recorded by the phone app, which have a key
+  // frame every second: jumps are quick there and always land on the right picture,
+  // while playing forward can pause late on a busy or hot phone.
+  constructor(video, o = FRAMES, { exact = false } = {}) {
     this.v = video; this.o = o;
-    this.mode = 'seek'; this.seekMs = []; this.stuck = 0; this.reopened = 0; this.moved = false;
-    this.canPlay = typeof video.requestVideoFrameCallback === 'function';
+    this.mode = 'seek'; this.seekMs = []; this.reopened = 0; this.moved = false;
+    this.canPlay = !exact && typeof video.requestVideoFrameCallback === 'function';
   }
 
   async to(t) {
@@ -112,9 +115,13 @@ export class FrameStepper {
     const t0 = performance.now();
     const wait = this.o.seekWaitMs;
     let there = await seek(v, t, this.moved ? wait : this.o.firstWaitMs, this.o);
-    if (!there) { this.reopened++; there = await reopen(v, wait) && await seek(v, t, wait, this.o); }
-    if (there) { this.stuck = 0; this.moved = true; }
-    else if (++this.stuck >= this.o.maxStuck) throw new Error('The video stopped loading');
+    // never carry on with the wrong picture: open the video again until it is there
+    for (let i = 0; !there && i < this.o.maxStuck; i++) {
+      this.reopened++;
+      there = await reopen(v, wait) && await seek(v, t, wait, this.o);
+    }
+    if (!there) throw new Error('The video stopped loading');
+    this.moved = true;
     if (this.mode === 'seek' && this.canPlay) {
       this.seekMs.push(performance.now() - t0);
       if (shouldPlay(this.seekMs, this.o)) this.mode = 'play';

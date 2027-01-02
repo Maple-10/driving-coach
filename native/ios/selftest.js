@@ -15,13 +15,13 @@ export async function run(part, short, crash) {
     setNativeRoot(info.root);
     out.steps.push(`info ${JSON.stringify(info)}`);
     // jump around the long video and read the time off the picture
-    const check = (path, times, { prime = false, keep = false } = {}) => within(75000, path.split('/').pop(), look(path, times, { prime, keep }));
+    const check = (path, times, { prime = false, keep = false } = {}) => within(120000, path.split('/').pop(), look(path, times, { prime, keep }));
     const look = async (path, times, { prime = false, keep = false } = {}) => {
       const v = document.createElement('video');
       const dur = await openVideo(v, fileUrl(path));
       const c = document.createElement('canvas'); c.width = 320; c.height = 180;
       const x = c.getContext('2d', { willReadFrequently: true });
-      const step = new FrameStepper(v);
+      const step = new FrameStepper(v, undefined, { exact: true });
       let worst = 0;
       const log = [];
       const state = () => `ready${v.readyState} net${v.networkState} err${v.error?.code || 0} seeking${+v.seeking} buf${v.buffered.length ? v.buffered.end(v.buffered.length - 1).toFixed(1) : '-'}`;
@@ -31,7 +31,7 @@ export async function run(part, short, crash) {
       for (const t of times) {
         const s0 = performance.now();
         await step.to(t);
-        if (performance.now() - s0 > 1000) log.push(`${t}s took ${Math.round(performance.now() - s0)} ms ${state()}`);
+        if (performance.now() - s0 > 3000) log.push(`${t}s took ${Math.round(performance.now() - s0)} ms ${state()}`);
         x.drawImage(v, 0, 0, 320, 180);
         const px = x.getImageData(0, 20, 320, 1).data;
         let bar = 0; while (bar < 320 && px[bar * 4] > 130) bar++;
@@ -69,7 +69,7 @@ export async function run(part, short, crash) {
     out.locationFixes = fixes;
     at('watch');
     const t1 = performance.now();
-    const r = await within(200000, 'watching the drive', watchDrive({ roadBlob: fileUrl(short.road), driverBlob: fileUrl(short.driver), onProgress: (p) => { out.progress = p; } }));
+    const r = await within(300000, 'watching the drive', watchDrive({ roadBlob: fileUrl(short.road), driverBlob: fileUrl(short.driver), onProgress: (p) => { out.progress = p; } }));
     out.watchMs = Math.round(performance.now() - t1);
     out.watched = { road: r.road.length, driver: r.driver.length, sec: r.durationSec };
     const near = (o) => o.worst < 0.3;

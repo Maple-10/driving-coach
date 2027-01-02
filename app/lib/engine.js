@@ -101,7 +101,9 @@ export async function watchDrive({ roadBlob, driverBlob, offset = 0, onProgress 
   const road = from?.road || [], driver = driverVideo ? from?.driver || [] : null;
   let sinceSave = 0;
   // steps forward through each video (fast even when it has few key frames)
-  const roadStep = new FrameStepper(roadVideo), driverStep = driverVideo ? new FrameStepper(driverVideo) : null;
+  // (drives from the phone app come as file addresses: jump exactly, see frames.js)
+  const how = (src) => ({ exact: typeof src === 'string' });
+  const roadStep = new FrameStepper(roadVideo, undefined, how(roadBlob)), driverStep = driverVideo ? new FrameStepper(driverVideo, undefined, how(driverBlob)) : null;
   const greyOf = (px, n) => { const g = new Float32Array(n); for (let i = 0; i < n; i++) g[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2]; return g; };
   // 160x90 from 320x180 by averaging 2x2 blocks
   const half = (g) => { const o = new Float32Array(SMALL_W * SMALL_H); for (let y = 0; y < SMALL_H; y++) for (let x = 0; x < SMALL_W; x++) { const i = 2 * y * LANE_W + 2 * x; o[y * SMALL_W + x] = (g[i] + g[i + 1] + g[i + LANE_W] + g[i + LANE_W + 1]) / 4; } return o; };

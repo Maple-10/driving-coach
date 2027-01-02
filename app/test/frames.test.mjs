@@ -55,3 +55,22 @@ test('a browser that never says which picture is up is not waited for every time
   await seek(v, 6, 200, { ...quick, drawWaitMs: 1000 });
   assert.ok(performance.now() - t0 < 500);
 });
+
+test('late news about an older picture does not end the wait', async () => {
+  const v = fakeVideo({ dead: false });
+  const asks = []; let right = false;
+  v.requestVideoFrameCallback = (f) => asks.push(f);
+  const tell = (mediaTime) => asks.splice(0).forEach((f) => f(0, { mediaTime }));
+  const p = seek(v, 23.25, 400, { ...quick, drawWaitMs: 300 }).then(() => assert.ok(right));
+  setTimeout(() => tell(22.81), 20);
+  setTimeout(() => { right = true; tell(23.25); }, 50);
+  await p;
+});
+
+test('drives from the phone app are only ever jumped through', async () => {
+  const v = fakeVideo({ dead: false });
+  v.requestVideoFrameCallback = () => 1;
+  const s = new FrameStepper(v, { ...quick, slowSeekMs: 0 }, { exact: true });
+  for (let t = 1; t < 12; t++) await s.to(t);
+  assert.equal(s.mode, 'seek');
+});
