@@ -17,7 +17,11 @@ let plugin = null;
 export const isNativeApp = () => !!window.Capacitor?.isNativePlatform?.();
 export function dualCamera() {
   if (!isNativeApp()) return null;
-  return (plugin ||= window.Capacitor.registerPlugin('DualCamera'));
+  // The phone app puts its plugins on Capacitor.Plugins. registerPlugin() only
+  // exists in Capacitor's own npm package, which this app doesn't load.
+  plugin ||= window.Capacitor.Plugins?.DualCamera;
+  if (!plugin) throw new Error('The camera recorder is missing from this version of the app.');
+  return plugin;
 }
 
 // The setup screen shows the plugin's small preview pictures on canvases, which

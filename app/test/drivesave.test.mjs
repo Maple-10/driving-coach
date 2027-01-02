@@ -46,3 +46,11 @@ test('saved videos are found after an app update moved the folder', () => {
   assert.equal(currentPath(old, '/var/mobile/B/Library/Application Support/drives'), '/var/mobile/B/Library/Application Support/drives/UUID-1/road.mp4');
   assert.equal(currentPath(old, null), old);
 });
+
+test('the camera recorder is found the way the phone app really provides it', async () => {
+  const { dualCamera } = await import('../lib/native.js');
+  const DualCamera = { open() {} };
+  // what Capacitor's native bridge sets up: Plugins, and no registerPlugin()
+  globalThis.window = { Capacitor: { isNativePlatform: () => true, Plugins: { DualCamera } } };
+  try { assert.equal(dualCamera(), DualCamera); } finally { delete globalThis.window; }
+});
