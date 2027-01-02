@@ -67,20 +67,22 @@ jobs:
       # The simulator has no cameras, so a made-up drive goes through the real
       # recorder, file, video and GPS code (native/ios/App/App/SelfTest.swift).
       - name: Check a made-up drive in the iPhone simulator
-        timeout-minutes: 20
+        timeout-minutes: 14
         working-directory: native/ios/App
         run: |
           cp ../selftest.js App/public/lib/selftest.js
           set -o pipefail
           xcodebuild -project App.xcodeproj -scheme App -configuration Debug -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/sim" build | tail -5
+            -destination 'generic/platform=iOS Simulator' ONLY_ACTIVE_ARCH=YES -derivedDataPath "$RUNNER_TEMP/sim" build | tail -5
+          date; echo "built"
           id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
           xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b > /dev/null
           xcrun simctl install "$id" "$RUNNER_TEMP/sim/Build/Products/Debug-iphonesimulator/App.app"
           xcrun simctl privacy "$id" grant location ca.dryv.app
           xcrun simctl location "$id" start --speed=14 43.2557,-79.8711 43.2400,-79.7600
+          date; echo "simulator ready"
           SIMCTL_CHILD_DRYV_SELFTEST=1 xcrun simctl launch --console-pty "$id" ca.dryv.app > "$RUNNER_TEMP/self.log" 2>&1 &
-          for i in $(seq 1 120); do sleep 5; grep -q "SELFTEST DONE" "$RUNNER_TEMP/self.log" && break; done
+          for i in $(seq 1 72); do sleep 5; grep -q "SELFTEST DONE" "$RUNNER_TEMP/self.log" && break; done
           grep SELFTEST "$RUNNER_TEMP/self.log" || tail -50 "$RUNNER_TEMP/self.log"
           xcrun simctl io "$id" screenshot "$RUNNER_TEMP/sim.png" || true
           grep -q "SELFTEST DONE pass" "$RUNNER_TEMP/self.log"

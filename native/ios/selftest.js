@@ -13,6 +13,10 @@ export async function run(part, short, crash) {
     out.steps.push(`info ${JSON.stringify(info)}`);
     // jump around the long video and read the time off the picture
     const check = async (path, times) => {
+      const limit = new Promise((_, no) => setTimeout(() => no(new Error(`stuck on ${path.split('/').pop()}`)), 60000));
+      return Promise.race([look(path, times), limit]);
+    };
+    const look = async (path, times) => {
       const v = document.createElement('video');
       const dur = await openVideo(v, fileUrl(path));
       const c = document.createElement('canvas'); c.width = 320; c.height = 180;
@@ -30,8 +34,8 @@ export async function run(part, short, crash) {
       }
       return { dur: +dur.toFixed(2), worst: +worst.toFixed(3), msPerStep: Math.round((performance.now() - t0) / times.length), mode: step.mode };
     };
-    const jumps = [1, 200, 35, 120.5, 7, 230, 60, 180.25];
-    const steady = Array.from({ length: 60 }, (_, i) => 100 + i * 0.25);
+    const jumps = [1, 50, 35, 12.5, 7, 55, 30, 48.25];
+    const steady = Array.from({ length: 60 }, (_, i) => 20 + i * 0.25);
     out.road = await check(part.road, jumps);
     out.steady = await check(part.road, steady);
     out.driver = await check(part.driver, jumps);

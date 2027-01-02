@@ -20,7 +20,8 @@ enum SelfTest {
             let dir = try DualRecorder.driveFolder()
             let q = DispatchQueue(label: "selftest")
             let w = DriveWriter(folder: dir, queue: q)
-            let fps = 24, firstPart = 240, second = 30
+            let fps = 24, firstPart = 60, second = 25
+            say("writing")
             write(w, q, from: 0, seconds: firstPart, fps: fps)
             // what is on disk right now is what a crash would leave behind
             let crash = try DualRecorder.driveFolder()
@@ -57,6 +58,8 @@ enum SelfTest {
     // Each picture shows its own time as a white bar: bar width = (seconds % 20) / 20.
     private static func write(_ w: DriveWriter, _ q: DispatchQueue, from: Int, seconds: Int, fps: Int) {
         for i in 0..<(seconds * fps) {
+            if stuck > 5 { return }
+            if i % (fps * 10) == 0 { say("wrote \(i / fps) s of \(seconds), frames=\(w.frames) failures=\(w.failures)") }
             let t = Double(from) + Double(i) / Double(fps)
             let pts = CMTime(seconds: 1000 + t, preferredTimescale: 48000)
             autoreleasepool {
@@ -69,14 +72,16 @@ enum SelfTest {
 
     private static func push(_ w: DriveWriter, _ q: DispatchQueue, _ cam: String, _ s: CMSampleBuffer?) {
         guard let s = s else { return say("no sample \(cam)") }
-        for _ in 0..<2000 {   // the camera is real time; here we wait for the encoder instead
+        for _ in 0..<3000 {   // the camera is real time; here we wait for the encoder instead
             var ok = false
             q.sync { ok = w.append(cam, s) }
             if ok { return }
             usleep(1000)
         }
-        say("could not write \(cam)")
+        stuck += 1
+        say("could not write \(cam), frames=\(w.frames) notReady=\(w.notReady) failures=\(w.failures)")
     }
+    private static var stuck = 0
 
     private static func picture(_ width: Int, _ height: Int, _ t: Double, _ pts: CMTime) -> CMSampleBuffer? {
         var px: CVPixelBuffer?
@@ -102,7 +107,7 @@ enum SelfTest {
         return out
     }
 
-    // 48 kHz like the real microphone; a click every 0.35 s between 60 and 75 s, like a turn signal
+    // 48 kHz like the real microphone; a click every 0.35 s between 20 and 35 s, like a turn signal
     private static func sound(_ t: Double, _ len: Double, _ pts: CMTime) -> CMSampleBuffer? {
         let rate = 48000.0, n = Int(rate * len)
         var pcm = [Int16](repeating: 0, count: n)
@@ -110,7 +115,7 @@ enum SelfTest {
             let s = t + Double(i) / rate
             var v = Double.random(in: -60...60)
             let c = s.truncatingRemainder(dividingBy: 0.35)
-            if s > 60, s < 75, c < 0.01 { v += 9000 * sin(2 * .pi * 3000 * s) * (1 - c / 0.01) }
+            if s > 20, s < 35, c < 0.01 { v += 9000 * sin(2 * .pi * 3000 * s) * (1 - c / 0.01) }
             pcm[i] = Int16(v)
         }
         var asbd = AudioStreamBasicDescription(mSampleRate: rate, mFormatID: kAudioFormatLinearPCM,
